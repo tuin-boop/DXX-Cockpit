@@ -35,7 +35,8 @@ namespace instrument {
         }
     };
 }
-static void draw_gun_sight(unsigned ammo)
+#include "guided_display.inc"
+static void draw_gun_sight(unsigned ammo,bool missile=false)
 {
     using namespace instrument;
     glPushAttrib(GL_ALL_ATTRIB_BITS);
@@ -52,8 +53,9 @@ static void draw_gun_sight(unsigned ammo)
     const char *bearing=yaw<45||yaw>=315?"FWD":yaw<135?"RIGHT":yaw<225?"REAR":"LEFT";
     char info[64];
     std::snprintf(info,sizeof(info),"VULCAN   %03u %-5s   AMMO %05u",yaw,bearing,ammo);
+    if(missile)std::snprintf(info,sizeof(info),"GUIDED   LINK %02d S   7 EXIT",f2i(wire::rocket->lifeleft+F1_0-1));
     color(0x88ffe0);label(-122,226,info,2.1f);
-    color(0xffbf55);label(-60,-236,"TURRET CAM   ALT",1.8f);
+    color(0xffbf55);label(-60,-236,missile?"MISSILE CAM":"TURRET CAM   ALT",1.8f);
     rect(-139,218,25,1.3f);rect(114,218,25,1.3f);
     color(0x9cffe3);
     for(int i=-4;i<=4;++i)rect(i*27.f-.5f,211,1,i%2?3:6);
@@ -176,6 +178,8 @@ static void draw_aux_camera(grs_canvas &canvas,const object &ship,bool show_phot
             camera=&*rocket;
         else feed::tracking=false;
     }
+    if(!feed::tracking && wire::selected && (feed::right==feed::RightDisplay::weapons ||
+        GameTime64<wire::preview_until)){draw_guided_display();return;}
     if(!feed::tracking && feed::right!=feed::RightDisplay::rear){
         if(show_photo)pyro::cabin.draw_photo();
         return;

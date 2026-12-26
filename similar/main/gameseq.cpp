@@ -44,6 +44,8 @@ COPYRIGHT 1993-1999 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 #include "player.h"
 #include "key.h"
 #include "object.h"
+#include "guided.h"
+#include "laser_pattern.h"
 #include "dxxerror.h"
 #include "joy.h"
 #include "timer.h"
@@ -681,6 +683,7 @@ static void init_player_stats_level(player &plr, object &plrobj, const secret_re
 // Setup player for a brand-new ship
 void init_player_stats_new_ship(const playernum_t pnum)
 {
+    if(pnum==Player_num){wire::reset();laser_pattern::reset();}
 	auto &Objects = LevelUniqueObjectState.Objects;
 	auto &vmobjptridx = Objects.vmptridx;
 	auto &plr = *vcplayerptr(pnum);

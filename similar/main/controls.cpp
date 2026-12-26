@@ -31,10 +31,12 @@ COPYRIGHT 1993-1999 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 #include "inferno.h"
 #include "game.h"
 #include "object.h"
+#include "guided.h"
 #include "player.h"
 #include "weapon.h"
 #include "bm.h"
 #include "controls.h"
+#include "physics.h"
 #include "palette.h"
 #include "kconfig.h"
 #if DXX_BUILD_DESCENT == 2
@@ -63,6 +65,19 @@ fix Afterburner_charge;
 void read_flying_controls(object &obj, control_info &Controls)
 {
 	fix	forward_thrust_time;
+    if(&obj==ConsoleObject && wire::active()){
+        auto &rocket=*wire::rocket;
+        obj.mtype.phys_info.rotthrust={};
+        obj.mtype.phys_info.thrust={};
+        const auto turn=[](int angle){return static_cast<fixang>(std::clamp(angle,-8192,8192));};
+        const vms_angvec angles{turn(Controls.pitch_time/2+wire::dy*20),
+            turn(Controls.bank_time/2),turn(Controls.heading_time/2+wire::dx*20)};
+        wire::dx=wire::dy=0;
+        rocket.orient=vm_matrix_x_matrix(rocket.orient,vm_angles_2_matrix(angles));
+        check_and_fix_matrix(rocket.orient);
+        rocket.mtype.phys_info.velocity=vm_vec_copy_scale(rocket.orient.fvec,wire::speed);
+        return;
+    }
 
 	Assert(FrameTime > 0); 		//Get MATT if hit this!
 

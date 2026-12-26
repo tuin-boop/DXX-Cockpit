@@ -103,6 +103,7 @@ struct pilot_console : pilot_console_items, passive_newmenu
             info.primary_weapon_flags = HAS_LASER_FLAG | HAS_VULCAN_FLAG | HAS_SPREADFIRE_FLAG | HAS_PLASMA_FLAG | HAS_FUSION_FLAG;
             info.vulcan_ammo = VULCAN_AMMO_MAX;
             info.secondary_ammo = Secondary_ammo_max;
+            wire::ammo=wire::capacity;
             if (Newdemo_state == ND_STATE_RECORDING)
                 newdemo_record_laser_level(info.laser_level, MAX_LASER_LEVEL);
             info.energy = MAX_ENERGY;
@@ -115,6 +116,7 @@ struct pilot_console : pilot_console_items, passive_newmenu
         {
             info.vulcan_ammo = VULCAN_AMMO_MAX;
             info.secondary_ammo = Secondary_ammo_max;
+            wire::ammo=wire::capacity;
             say("Ammo and missiles full.");
         }
         else if (is("energy")) {info.energy = MAX_ENERGY; say("Energy full.");}

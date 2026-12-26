@@ -37,6 +37,7 @@ COPYRIGHT 1993-1999 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 #include "dxxerror.h"
 #include "inferno.h"
 #include "object.h"
+#include "guided.h"
 #include "game.h"
 #include "fireball.h"
 #include "powerup.h"
@@ -84,9 +85,22 @@ namespace dsx {
 d_powerup_info_array Powerup_info;
 
 //process this powerup for this frame
+// Classify both placed items and robot drops once. The count survives save/load.
+static bool guided_pickup(object &o)
+{
+    if(o.type!=object_type::OBJ_POWERUP || +(Game_mode & GM_MULTI) || Newdemo_state!=ND_STATE_NORMAL)return false;
+    const auto id=get_powerup_id(o);
+    if(id!=powerup_type_t::POW_HOMING_AMMO_1 && id!=powerup_type_t::POW_HOMING_AMMO_4)return false;
+    auto &count=o.ctype.powerup_info.count;
+    if(count!=wire::guided_pack && count!=wire::homing_pack)
+        count=d_rand()<16384?wire::guided_pack:wire::homing_pack;
+    return count==wire::guided_pack;
+}
+
 void do_powerup_frame(const d_vclip_array &Vclip, const vmobjptridx_t obj)
 {
-	vclip_info *vci = &obj->rtype.vclip_info;
+	guided_pickup(*obj);
+    vclip_info *vci = &obj->rtype.vclip_info;
 
 #if DXX_BUILD_DESCENT == 1
 	const fix fudge = 0;
@@ -646,12 +660,19 @@ int do_powerup(const vmobjptridx_t obj)
 		case	powerup_type_t::POW_VULCAN_AMMO:
 			used = pick_up_vulcan_ammo(player_info);
 			break;
-		case	powerup_type_t::POW_HOMING_AMMO_1:
-			used = pick_up_secondary(player_info, secondary_weapon_index::homing, 1, Controls);
-			break;
-		case	powerup_type_t::POW_HOMING_AMMO_4:
-			used = pick_up_secondary(player_info, secondary_weapon_index::homing, 4, Controls);
-			break;
+		case powerup_type_t::POW_HOMING_AMMO_1:
+        case powerup_type_t::POW_HOMING_AMMO_4:{
+            const int count=get_powerup_id(obj)==powerup_type_t::POW_HOMING_AMMO_4?4:1;
+            if(!guided_pickup(*obj))
+                used=pick_up_secondary(player_info,secondary_weapon_index::homing,count,Controls);
+            else if(wire::ammo<wire::capacity){
+                const int added=std::min(count,wire::capacity-wire::ammo);
+                wire::ammo+=added;
+                powerup_basic(4,12,16,0,"Guided missiles +%d (7 to select)",added);
+                used=1;
+            }else HUD_init_message_literal(HM_DEFAULT,"Guided missiles full");
+            break;
+        }
 		case	powerup_type_t::POW_CLOAK:
 			if (+(player_info.powerup_flags & player_flag::cloaked)) {
 				HUD_init_message(HM_DEFAULT|HM_REDUNDANT|HM_MAYDUPL, "%s %s!",TXT_ALREADY_ARE,TXT_CLOAKED);

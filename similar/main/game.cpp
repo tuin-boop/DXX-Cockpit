@@ -49,6 +49,7 @@ COPYRIGHT 1993-1999 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 #include "key.h"
 #include "config.h"
 #include "object.h"
+#include "guided.h"
 #include "cockpit_feed.h"
 #include "cockpit_photo.h"
 #include "remaster.h"
@@ -1942,7 +1943,7 @@ namespace pyro {
 
 bool gunner(){
     using namespace dsx;
-    return held && !tab_down && !Rear_view && !(Game_mode&GM_MULTI) &&
+    return !wire::active() && held && !tab_down && !Rear_view && !(Game_mode&GM_MULTI) &&
         PlayerCfg.CockpitMode[1]==cockpit_mode_t::full_cockpit &&
         Player_dead_state==player_dead_state::no && Endlevel_sequence==endlevel_sequence::off &&
         Newdemo_state==ND_STATE_NORMAL && Viewer==ConsoleObject && ConsoleObject &&
@@ -1965,6 +1966,8 @@ bool cockpit_wheel(float steps)
 namespace dsx {
 game_window *game_setup()
 {
+    wire::clear_camera();
+    wire::preview_until=0;
     pyro::reset_zoom();
     pyro::reset();
     pyro::rotor=pyro::spin=pyro::flash=0;
@@ -2086,6 +2089,14 @@ window_event_result game_window::event_handler(const d_event &event)
                 if(released==KEY_U)cockpit_feed::u_down=false;
                 if(released==KEY_Y)cockpit_feed::y_down=false;
             }
+            if(wire::active() && event.type==event_type::key_command && event_key_get_raw(event)==KEY_TAB)
+                return window_event_result::handled;
+            if(wire::active() && event.type==event_type::mouse_moved){
+                const auto delta=event_mouse_get_delta(event);
+                wire::dx=std::clamp(wire::dx+delta[0],-400,400);
+                wire::dy=std::clamp(wire::dy+delta[1],-400,400);
+                return window_event_result::handled;
+            }
             if (PlayerCfg.CockpitMode[1] == cockpit_mode_t::full_cockpit && !Rear_view && Viewer == ConsoleObject)
             {
                 if(event.type==event_type::key_command && event_key_get(event)==KEY_TAB &&
@@ -2141,6 +2152,7 @@ window_event_result game_window::event_handler(const d_event &event)
                             down=true;
                             if(raw==KEY_Y) cockpit_feed::radar=!cockpit_feed::radar;
                             else {
+                                wire::preview_until=0;
                                 using cockpit_feed::RightDisplay;
                                 auto &mode=cockpit_feed::right;
                                 if(mode==RightDisplay::weapons)mode=RightDisplay::rear;
@@ -2342,6 +2354,8 @@ window_event_result GameProcessFrame(const d_level_shared_robot_info_state &Leve
 	auto &player_info = plrobj.ctype.player_info;
 	auto &local_player_shields_ref = plrobj.shields;
 #if DXX_BUILD_DESCENT == 1
+    if(Player_dead_state!=player_dead_state::no || Endlevel_sequence!=endlevel_sequence::off ||
+        +(Game_mode & GM_MULTI) || Newdemo_state==ND_STATE_PLAYBACK)wire::clear_camera();
     // Transfer five units per simulation second while H is held.
     if (keyd_pressed[KEY_H] && !(Game_mode & GM_MULTI) && !Automap_active &&
         Player_dead_state == player_dead_state::no && Endlevel_sequence == endlevel_sequence::off &&

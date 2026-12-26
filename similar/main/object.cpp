@@ -43,6 +43,7 @@ COPYRIGHT 1993-1999 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 #include "gameseg.h"
 #include "textures.h"
 #include "object.h"
+#include "guided.h"
 #include "controls.h"
 #include "physics.h"
 #include "slew.h"
@@ -1052,6 +1053,13 @@ void render_object(grs_canvas &canvas, const d_level_unique_light_state &LevelUn
 		return;
 	}
 
+    if(pyro::drawing && ((obj->type==object_type::OBJ_POWERUP &&
+        obj->ctype.powerup_info.count==wire::guided_pack &&
+        (get_powerup_id(obj)==powerup_type_t::POW_HOMING_AMMO_1 || get_powerup_id(obj)==powerup_type_t::POW_HOMING_AMMO_4)) ||
+        wire::matches(*obj))){
+        wire::visible.push_back(&*obj);
+        return;
+    }
     if(pyro::drawing && DescentQuest_vr_eye>=0 && obj->type==object_type::OBJ_WEAPON &&
        get_weapon_id(obj)==weapon_id_type::FUSION_ID && dqvr_settings()->particles>0 &&
        remaster::bolt_count<std::size(remaster::bolts)){

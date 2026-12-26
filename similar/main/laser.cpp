@@ -33,6 +33,8 @@ COPYRIGHT 1993-1999 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 #include "bm.h"
 #include "digi.h"
 #include "object.h"
+#include "guided.h"
+#include "laser_pattern.h"
 #include "cockpit_feed.h"
 #include "laser.h"
 #include "segment.h"
@@ -1645,7 +1647,7 @@ void Laser_do_weapon_sequence(const d_robot_info_array &Robot_info, const vmobjp
 
 	//	For homing missiles, turn towards target. (unless it's the guided missile)
 #if DXX_BUILD_DESCENT == 1
-	if (Weapon_info[get_weapon_id(obj)].homing_flag)
+	if (Weapon_info[get_weapon_id(obj)].homing_flag && !wire::matches(*obj))
 #elif DXX_BUILD_DESCENT == 2
 	if (Weapon_info[get_weapon_id(obj)].homing_flag && !is_active_guided_missile(LevelUniqueObjectState, obj))
 #endif
@@ -1853,6 +1855,11 @@ void do_laser_firing_player(object &plrobj)
 		get_weapon_energy_usage_with_difficulty(Weapon_info[weapon_index], GameUniqueState.Difficulty_level)
 	};
 
+    // Divide the original volley into evenly spaced pulses. Keep the same
+    // energy cost per complete volley and the original damage per bolt.
+    const bool quad=+(player_info.powerup_flags & player_flag::quad_lasers);
+    const int steps=Primary_weapon==primary_weapon_index::laser && !(Game_mode & GM_MULTI) &&
+        Newdemo_state==ND_STATE_NORMAL ? laser_pattern::steps(quad) : 1;
 	const auto energy_used{
 #if DXX_BUILD_DESCENT == 2
 	//	MK, 01/26/96, Helix use 2x energy in multiplayer.  bitmaps.tbl parm should have been reduced for single player.
@@ -1860,7 +1867,7 @@ void do_laser_firing_player(object &plrobj)
 		? base_energy_used * 2
 		:
 #endif
-		base_energy_used
+		base_energy_used / steps
 	};
 
 	if	(!(sufficient_energy(energy_used, pl_energy) && sufficient_ammo(ammo_used, uses_vulcan_ammo, player_info.vulcan_ammo)))
@@ -1880,8 +1887,19 @@ void do_laser_firing_player(object &plrobj)
 			switch (Primary_weapon)
 			{
 				case primary_weapon_index::laser:
-					if (+(player_info.powerup_flags & player_flag::quad_lasers))
-						flags |= LASER_QUAD;
+                    if(quad)flags |= LASER_QUAD;
+                    if(steps>1){
+                        // Local-only barrel mask above the legacy network flags.
+                        using gun=player_gun_number;
+                        const auto &points=Player_ship->gun_points;
+                        const unsigned top=quad && points[gun::_2].y>points[gun::_0].y?2:0;
+                        const unsigned phase=laser_pattern::phase%steps;
+                        const bool pairs=laser_pattern::mode==laser_pattern::style::pairs;
+                        const unsigned row=quad?(top ^ (pairs?phase*2:phase&2u)):0;
+                        const unsigned left=points[static_cast<gun>(row)].x<points[static_cast<gun>(row+1)].x?0:1;
+                        const unsigned mask=pairs?3u:1u<<(left^(phase&1u));
+                        flags|=mask<<(8+row);
+                    }
 					break;
 				case primary_weapon_index::spreadfire:
 					flags |= (player_info.Spreadfire_toggle ^= LASER_SPREADFIRE_TOGGLED) & LASER_SPREADFIRE_TOGGLED;
@@ -1906,9 +1924,10 @@ void do_laser_firing_player(object &plrobj)
 			const auto shot_fired{do_laser_firing(vmobjptridx(get_local_player().objnum), Primary_weapon, laser_level, flags, plrobj.orient.fvec, object_none)};
 			if (!shot_fired)
 				break;
+            if(steps>1)++laser_pattern::phase;
 			rval += shot_fired;
             cockpit_feed::fire(Primary_weapon==primary_weapon_index::fusion?1.f:
-                Primary_weapon==primary_weapon_index::vulcan?.22f:.46f);
+                Primary_weapon==primary_weapon_index::vulcan?.22f:.46f/steps);
 #if defined(DXX_DESCENTQUEST)
 			if (dqvr_settings()->haptic_shots)
 				dqvr_haptic_for(DQVR_HAND_RIGHT, 0.3f, 0.03f, "shots");	/* Descent Quest: a kick per shot */
@@ -1923,9 +1942,9 @@ void do_laser_firing_player(object &plrobj)
 #endif
 					Weapon_info[weapon_index].fire_wait
 				)
-			);
+			) / steps;
 
-			if (const auto all_shots_energy_used{(energy_used * rval) / Weapon_info[weapon_index].fire_count}; pl_energy > all_shots_energy_used)
+			if (const auto all_shots_energy_used{(energy_used * (steps>1?shot_fired:rval)) / Weapon_info[weapon_index].fire_count}; pl_energy > all_shots_energy_used)
 				pl_energy -= all_shots_energy_used;
 			else
 				pl_energy = 0;
@@ -1987,6 +2006,17 @@ int do_laser_firing(vmobjptridx_t objp, const primary_weapon_index weapon_num, c
 					/* Invalid laser level.  Cancel the shot. */
 					return 0;
 			}
+            if(const auto barrels=(flags>>8)&15u){
+                bool fired=false;
+                for(unsigned i=0;i<4;++i){
+                    if(!(barrels&(1u<<i)))continue;
+                    const auto sound=fired?weapon_sound_flag::silent:weapon_sound_flag::audible;
+                    if(Laser_player_fire(LevelSharedRobotInfoState.Robot_info,objp,weapon_type,
+                        static_cast<player_gun_number>(i),sound,shot_orientation,object_none)!=object_none)
+                        fired=true;
+                }
+                return fired;
+            }
 			if (Laser_player_fire(LevelSharedRobotInfoState.Robot_info, objp, weapon_type, player_gun_number::_0, weapon_sound_flag::audible, shot_orientation, object_none) == object_none)
 				/* If the first one fails, assume all will fail.  Tell the
 				 * caller that no shots were fired, so that the player is not
@@ -2348,7 +2378,10 @@ void do_missile_firing(const secondary_weapon_index weapon, const vmobjptridx_t 
 
 	if (Player_dead_state != player_dead_state::no)
 		return;
-	if (auto &secondary_weapon_ammo = player_info.secondary_ammo[weapon])
+	const bool guided=wire::selected && weapon==secondary_weapon_index::homing && wire::ammo &&
+        !(Game_mode&GM_MULTI) && Newdemo_state==ND_STATE_NORMAL;
+    auto &secondary_weapon_ammo=player_info.secondary_ammo[weapon];
+    if (guided || secondary_weapon_ammo)
 	{
 		const auto weapon_index{Secondary_weapon_to_weapon_info[weapon]};
 		const auto base_weapon_gun{Secondary_weapon_to_gun_num[weapon]};
@@ -2381,7 +2414,17 @@ void do_missile_firing(const secondary_weapon_index weapon, const vmobjptridx_t 
 		else
 			Next_missile_fire_time = GameTime64 + (F1_0/25) - fire_frame_overhead;
 
-		-- secondary_weapon_ammo;
+		if(guided){
+            wire::launch(*objnum);
+            wire::preview_until=0;
+            objnum->ctype.laser_info.track_goal=object_none;
+            objnum->mtype.phys_info.thrust={};
+            objnum->mtype.phys_info.velocity=vm_vec_copy_scale(objnum->orient.fvec,wire::speed);
+            objnum->lifeleft=i2f(12);
+            if(!--wire::ammo)wire::selected=false;
+            return;
+        }
+        -- secondary_weapon_ammo;
 		if (weapon != secondary_weapon_index::concussion)
 			maybe_drop_net_powerup(Secondary_weapon_to_powerup[weapon], 1, 0);
 

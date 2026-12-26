@@ -48,6 +48,7 @@ COPYRIGHT 1993-1999 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 #include "render.h"
 #include "game.h"
 #include "object.h"
+#include "guided.h"
 #include "textures.h"
 #include "segpoint.h"
 #include "wall.h"
@@ -2605,6 +2606,7 @@ void descentquest_particles_draw()
 #endif
 
 #include "vulcan_model.inc"
+#include "guided_model.inc"
 void render_frame(grs_canvas &canvas, fix eye_offset, window_rendered_data &window)
 {
 	auto &Objects = LevelUniqueObjectState.Objects;
@@ -2769,6 +2771,7 @@ void render_frame(grs_canvas &canvas, fix eye_offset, window_rendered_data &wind
         const float nose=pyro::external_view?f2fl(Viewer->size)*.85f:0.f;
         for(int i=0;i<3;++i)remaster::ship_offset[i]=nose*remaster::ship_forward[i];
         if(pyro::external_view)remaster::ship_offset[2]+=f2fl(vm_vec_dist(Viewer->pos,Viewer_eye));
+        wire::visible.clear();
         desktop_begin(f2fl(Window_scale.x)*65536.f/pyro::zoom, f2fl(Window_scale.y)*65536.f/pyro::zoom);
     }
     descentquest_particles_step();
@@ -2778,6 +2781,8 @@ void render_frame(grs_canvas &canvas, fix eye_offset, window_rendered_data &wind
     descentquest_particles_draw();
     if (pyro::drawing) {
         desktop_end();
+        if(!wire::visible.empty())
+            draw_guided_models(Viewer_eye,::dcx::Unscaled_matrix,f2fl(Window_scale.x)*65536.f/pyro::zoom,f2fl(Window_scale.y)*65536.f/pyro::zoom);
         if(pyro::external_view || pyro::gun_view)
             draw_vulcan(*Viewer,Viewer_eye,orbit_basis,f2fl(Window_scale.x)*65536.f/pyro::zoom,f2fl(Window_scale.y)*65536.f/pyro::zoom);
         DescentQuest_vr_eye=-1;

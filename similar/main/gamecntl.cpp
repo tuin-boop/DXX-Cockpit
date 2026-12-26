@@ -38,6 +38,8 @@ COPYRIGHT 1993-1999 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 #include "player.h"
 #include "key.h"
 #include "object.h"
+#include "guided.h"
+#include "laser_pattern.h"
 #include "menu.h"
 #include "dxxerror.h"
 #include "joy.h"
@@ -310,14 +312,16 @@ static void do_weapon_n_item_stuff(object_array &Objects, control_info &Controls
 			Flare_create(plrobjidx);
 	}
 
-	if (Controls.state.fire_secondary && allowed_to_fire_missile(player_info))
+	if(!Controls.state.fire_secondary)wire::wait_release=false;
+    if(+(Game_mode&GM_MULTI) || Newdemo_state!=ND_STATE_NORMAL)wire::selected=false;
+    if (Controls.state.fire_secondary && !wire::active() && !wire::wait_release && allowed_to_fire_missile(player_info))
 	{
-		Global_missile_firing_count += Weapon_info[Secondary_weapon_to_weapon_info[player_info.Secondary_weapon]].fire_count;
+		Global_missile_firing_count += wire::selected?1:Weapon_info[Secondary_weapon_to_weapon_info[player_info.Secondary_weapon]].fire_count;
 	}
 
 	if (Global_missile_firing_count) {
 		--Global_missile_firing_count;
-		do_missile_firing(player_info.Secondary_weapon, plrobjidx);
+		do_missile_firing(wire::selected?secondary_weapon_index::homing:player_info.Secondary_weapon, plrobjidx);
 	}
 
 	if (Controls.state.cycle_primary > 0)
@@ -327,6 +331,7 @@ static void do_weapon_n_item_stuff(object_array &Objects, control_info &Controls
 	}
 	if (Controls.state.cycle_secondary > 0)
 	{
+        wire::selected=false;
 		for (uint_fast32_t i = std::exchange(Controls.state.cycle_secondary, 0); i--;)
 			CycleSecondary(player_info);
 	}
@@ -334,8 +339,21 @@ static void do_weapon_n_item_stuff(object_array &Objects, control_info &Controls
 	{
 		const auto select_weapon = std::exchange(Controls.state.select_weapon, 0) - 1;
 		const auto weapon_num = select_weapon > 4 ? select_weapon - 5 : select_weapon;
-		if (select_weapon > 4)
-			do_secondary_weapon_select(player_info, static_cast<secondary_weapon_index>(select_weapon - 5));
+		if (select_weapon > 4){
+            const auto slot=static_cast<secondary_weapon_index>(select_weapon - 5);
+            if(slot==secondary_weapon_index::homing && wire::active()){
+                wire::release();
+                HUD_init_message_literal(HM_DEFAULT,"Guidance released");
+            }else if(slot==secondary_weapon_index::homing && wire::ammo && !(Game_mode&GM_MULTI) &&
+                     Newdemo_state==ND_STATE_NORMAL && (!wire::selected || !player_info.secondary_ammo[slot])){
+                wire::selected=true;
+                wire::preview_until=GameTime64+F1_0*3/2;
+                HUD_init_message(HM_DEFAULT,"Guided missile (%d)",wire::ammo);
+            }else{
+                wire::selected=false;
+                do_secondary_weapon_select(player_info,slot);
+            }
+        }
 		else
 			do_primary_weapon_select(player_info, static_cast<primary_weapon_index>(weapon_num));
 	}
@@ -2354,6 +2372,16 @@ window_event_result ReadControls(const d_level_shared_robot_info_state &LevelSha
 		else
 		{
 			#if DXX_BUILD_DESCENT == 1
+            if ((key & ~KEY_CTRLED) == (KEY_SHIFTED | KEY_1) && !(Game_mode & GM_MULTI) &&
+                Player_dead_state == player_dead_state::no && Newdemo_state == ND_STATE_NORMAL)
+            {
+                auto &info = LevelUniqueObjectState.Objects.vmptr(get_local_player().objnum)->ctype.player_info;
+                if (info.Primary_weapon.get_active() != primary_weapon_index::laser)
+                    do_primary_weapon_select(info, primary_weapon_index::laser);
+                const auto message = laser_pattern::cycle(+(info.powerup_flags & player_flag::quad_lasers));
+                HUD_init_message_literal(HM_DEFAULT, {message, std::strlen(message)});
+                return window_event_result::handled;
+            }
             if (key == KEY_LAPOSTRO && !+(Game_mode & GM_MULTI) && Player_dead_state == player_dead_state::no)
             {
                 (void)key_ascii();

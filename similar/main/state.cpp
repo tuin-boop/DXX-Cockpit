@@ -36,6 +36,7 @@ COPYRIGHT 1993-1999 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 #include "textures.h"
 #include "wall.h"
 #include "object.h"
+#include "guided.h"
 #include "dxxerror.h"
 #include "console.h"
 #include "gamefont.h"
@@ -865,6 +866,11 @@ static void state_player_to_player_rw(const relocated_player_data &rpd, const pl
 #endif
 	pl_rw->obsolete_primary_ammo = {};
 	pl_rw->vulcan_ammo   = pl_info.vulcan_ammo;
+#if DXX_BUILD_DESCENT == 1
+    // Tagged legacy laser ammo slot keeps the D1 save record the same size.
+    if(!(Game_mode & GM_MULTI) && wire::ammo)
+        pl_rw->laser_ammo=0x6d00 | (wire::selected?0x80:0) | wire::ammo;
+#endif
 	for (const auto &&[iw, r] : enumerate(pl_info.secondary_ammo))
 		pl_rw->secondary_ammo[underlying_value(iw)] = r;
 #if DXX_BUILD_DESCENT == 2
@@ -920,6 +926,13 @@ static void state_player_rw_to_player(const player_rw *pl_rw, player *pl, player
 	pl_info.killer_objnum         = pl_rw->killer_objnum;
 	pl_info.primary_weapon_flags  = pl_rw->primary_weapon_flags;
 	pl_info.vulcan_ammo   = pl_rw->vulcan_ammo;
+#if DXX_BUILD_DESCENT == 1
+    wire::reset();
+    if(!(Game_mode & GM_MULTI) && (pl_rw->laser_ammo&0xff00)==0x6d00){
+        wire::ammo=std::min(wire::capacity,pl_rw->laser_ammo&0x7f);
+        wire::selected=wire::ammo && (pl_rw->laser_ammo&0x80);
+    }
+#endif
 	for (const auto &&[ir, w] : enumerate(pl_info.secondary_ammo))
 		w = pl_rw->secondary_ammo[underlying_value(ir)];
 	pl_info.mission.last_score                = pl_rw->last_score;

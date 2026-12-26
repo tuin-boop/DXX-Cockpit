@@ -24,6 +24,8 @@ Use a 64-bit Windows PC with OpenGL 3.3 compatibility support. The optional medi
 | Y | Switch the left monitor between weapons and radar. Dots are level with you. Triangles point up or down. |
 | U | Cycle the right monitor through weapons, rear view and your selected media. Missile launches temporarily take over this display. |
 | Hold Tab and move the mouse | Orbit the ship in third person. Tap Tab for the automap. |
+| Shift+1 | Select lasers and cycle volleys, alternating pairs (quad only) and single barrels. Works while firing in single-player. |
+| 7 | Switch between homing and guided missiles. Use secondary fire to launch, then steer with the mouse. Press 7 again in flight to release guidance. |
 | Hold H | Convert 5 energy into 5 shields per second in single-player. Stops at 100 energy or 200 shields. |
 | Hold F briefly | Toggle the forward-facing ship light. |
 | Backtick | Open the single-player console. Tab lists commands. Cheats reset your score. |

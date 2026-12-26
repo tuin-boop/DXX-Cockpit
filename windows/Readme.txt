@@ -15,6 +15,26 @@ Release Alt to look straight ahead. The aiming reticle hides during free look.
 The Vulcan has its own turret view. Other weapons fire forward. F3 cycles cockpit layouts.
 Choose full cockpit to use the remastered lighting and Alt free look.
 
+Laser firing styles
+Press Shift+1 to select your current laser and cycle firing styles, even
+while holding Ctrl to fire. With twin lasers, alternate left and right at
+twice the volley rate. With quad lasers, fire top and bottom pairs at twice
+the rate or individual barrels at four times the rate. Press Shift+1 again
+to return to full volleys. Laser level, bolt damage and sustained energy
+use stay the same. A new ship starts in volley mode. Single-player only,
+outside demo recording and playback.
+
+Guided missiles
+In single-player, each homing missile pickup or four-pack has a 50% chance
+to become a guided pickup. Look for a silver missile with a red nose and
+blue bands. You can carry 10 guided missiles separately from homing ammo.
+Press 7 to switch between homing and guided missiles. The right monitor
+shows the selected guided missile and ammo. Launch with secondary fire.
+Steer with the mouse or your normal turning controls. The camera returns
+when the missile hits or expires after 12 seconds. Press 7 during flight
+to return early and let the missile continue straight. Your ship can still
+take damage. Manual guidance is disabled in multiplayer and demos.
+
 Shield converter
 Hold H in single-player to transfer 5 energy to shields per second at 1:1.
 The yellow energy center sound plays during transfer. Release H to stop. The converter keeps 100 energy in reserve and stops

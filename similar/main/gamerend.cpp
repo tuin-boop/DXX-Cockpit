@@ -57,6 +57,7 @@ COPYRIGHT 1993-1999 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 #include "gameseq.h"
 #include "args.h"
 #include "object.h"
+#include "guided.h"
 #include "cockpit_feed.h"
 
 #include "compiler-range_for.h"
@@ -972,6 +973,25 @@ void game_render_frame_mono(const d_robot_info_array &Robot_info, const control_
         !cheats.console_god && +(pi.powerup_flags & player_flag::invulnerable) && !pi.FakingInvul,
         static_cast<float>(pi.invulnerable_time+INVULNERABLE_TIME_MAX-GameTime64)/F1_0,
         static_cast<double>(GameTime64)/F1_0);
+    if(wire::active() && Viewer==ConsoleObject && Player_dead_state==player_dead_state::no &&
+       Endlevel_sequence==endlevel_sequence::off){
+        const auto saved=Viewer;
+        Viewer=wire::rocket;
+        pyro::reset();
+        pyro::reset_zoom();
+        pyro::drawing=true;
+        gr_set_default_canvas();
+        glClear(GL_COLOR_BUFFER_BIT);
+        window_rendered_data guided_window;
+        const auto torch=remaster::flashlight;
+        remaster::flashlight=false;
+        render_frame(*grd_curcanv,0,guided_window);
+        remaster::flashlight=torch;
+        pyro::drawing=false;
+        Viewer=saved;
+        draw_gun_sight(wire::ammo,true);
+        return;
+    }
     const bool cockpit3d = PlayerCfg.CockpitMode[1] == cockpit_mode_t::full_cockpit && !Rear_view && Viewer == ConsoleObject;
     const auto &o=ship.orient;
     const float axes[]={f2fl(o.rvec.x),f2fl(o.rvec.y),f2fl(o.rvec.z),
@@ -1403,4 +1423,3 @@ void show_boxed_message(grs_canvas &canvas, const char *msg)
 	descentquest_note_loading();
 #endif
 }
-
