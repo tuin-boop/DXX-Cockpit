@@ -30,7 +30,10 @@ for n in g['nodes']:
   uv=read(a['TEXCOORD_0']).copy() if 'TEXCOORD_0' in a else np.zeros((len(p),2))
   tex={9:7,10:8,11:9,6:5,7:6,0:1,2:1,1:2,5:2,4:3,8:4,13:4}.get(mat,0)
   if mat==0:
-   uv[:]=[.5,2/3]+p[:,:2]/-p[:,2:]*[.375,16/27]
+   # Project from the v31 art eye, 25 mm above and 75 mm behind the seat.
+   # The live monitor texture is bottom-up, with a 320 x 200 art grid.
+   depth=.075-p[:,2:]
+   uv[:]=[.5,1-66.5625/200]+(p[:,:2]-[0,.025])/depth*[142/320,142/240]
   if mat==2:uv[:,1]=1-uv[:,1]
   light=np.clip(.69+normal@[.13,.37,.09],.32,1.12)[:,None]
   rgb=light*([.29,.33,.39] if not tex else [1,1,1])

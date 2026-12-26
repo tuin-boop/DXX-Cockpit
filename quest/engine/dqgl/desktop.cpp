@@ -519,7 +519,7 @@ vec3 dashboard(vec3 ray){
     if(slope<.04)return vec3(0);
     float t=(.73-pos.z+.4*pos.y)/slope;
     vec3 q=pos+ray*t;
-    vec2 st=vec2(.5,.666667)+vec2(.375,.59259)*q.xy/max(.15,q.z);
+    vec2 st=vec2(.5,1.-66.5625/200.)+vec2(142./320.,142./240.)*(q.xy-vec2(0,.025))/max(.15,q.z+.075);
     vec2 art=vec2(st.x*320.,(1.-st.y)*200.);
     if(t<=0.||t>1.6||art.y<126.||art.y>198.||abs(st.x-.5)>.39)return vec3(0);
     vec2 b=vec2(.0013,.0019);
@@ -562,7 +562,19 @@ void main(){
         if(dot(face,pos)>0.) face=-face;
         vec3 rgb=base*light;
         if(mat==4||mat>=8) rgb=metal(face,base);
-        if(mat==1) rgb+=screen_glass(face,screen_mask(vec2(uv.x*320.,(1.-uv.y)*200.)),0.);
+        if(mat==1){
+            vec2 art=vec2(uv.x*320.,(1.-uv.y)*200.);
+            // As in the Quest clean_bays pass, cover painted hardware beneath
+            // the modeled LOCK, slider and canopy handle. Keep live lamps clear.
+            float edge=min(art.x,320.-art.x);
+            float bay=(1.-smoothstep(36.,43.,edge))*smoothstep(126.,131.,art.y);
+            float brow=smoothstep(-.385,-.330,pos.y);
+            float lip=(1.-smoothstep(.397,.482,pos.z))*exp(-.5*pow(abs(pos.y+.407)/.012,2.));
+            vec3 paint=mix(vec3(43,46,51)+25.*lip,vec3(25,29,33),brow);
+            paint+=3.8*(paneHash(floor(art))-.5);
+            rgb=mix(rgb,light*paint/255.,bay);
+            rgb+=screen_glass(face,screen_mask(art),0.);
+        }
         if(mat==2 && pos.x<-.47 && pos.y<-.42 && pos.z>.33 && pos.z<.44){
             float mask=lock_mask();
             rgb+=screen_glass(face,mask,1.)*LOCK_GLASS;
