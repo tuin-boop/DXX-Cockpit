@@ -15,6 +15,11 @@ Release Alt to look straight ahead. The aiming reticle hides during free look.
 The Vulcan has its own turret view. Other weapons fire forward. F3 cycles cockpit layouts.
 Choose full cockpit to use the remastered lighting and Alt free look.
 
+Shield converter
+Hold H in single-player to transfer 5 energy to shields per second at 1:1.
+The yellow energy center sound plays during transfer. Release H to stop. The converter keeps 100 energy in reserve and stops
+at 200 shields.
+
 Vulcan turret
 In the full 3D cockpit during single-player flight, select the Vulcan
 (default 2) and hold Alt. The camera sits under the six rotating barrels.

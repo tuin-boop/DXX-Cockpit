@@ -2341,6 +2341,26 @@ window_event_result GameProcessFrame(const d_level_shared_robot_info_state &Leve
 	auto &plrobj = get_local_plrobj();
 	auto &player_info = plrobj.ctype.player_info;
 	auto &local_player_shields_ref = plrobj.shields;
+#if DXX_BUILD_DESCENT == 1
+    // Transfer five units per simulation second while H is held.
+    if (keyd_pressed[KEY_H] && !(Game_mode & GM_MULTI) && !Automap_active &&
+        Player_dead_state == player_dead_state::no && Endlevel_sequence == endlevel_sequence::off &&
+        Newdemo_state != ND_STATE_PLAYBACK && player_info.energy > INITIAL_ENERGY &&
+        local_player_shields_ref < MAX_SHIELDS && FrameTime > 0)
+    {
+        const auto amount = std::min({5 * FrameTime, player_info.energy - INITIAL_ENERGY,
+                                      MAX_SHIELDS - local_player_shields_ref});
+        player_info.energy -= amount;
+        local_player_shields_ref += amount;
+        // Match the Descent 1 energy center's sample, volume and pulse rate.
+        static fix64 last_pulse = -F1_0;
+        if (GameTime64 < last_pulse || GameTime64 - last_pulse >= F1_0 / 3)
+        {
+            last_pulse = GameTime64;
+            digi_play_sample(sound_effect::SOUND_REFUEL_STATION_GIVING_FUEL, F1_0 / 2);
+        }
+    }
+#endif
 	fix player_shields = local_player_shields_ref;
 	const auto player_was_dead{Player_dead_state};
 	auto result = window_event_result::ignored;
