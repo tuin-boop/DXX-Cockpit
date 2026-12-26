@@ -12,8 +12,20 @@ Edit d1x.ini to change the data folder or remove -nojoystick to enable controlle
 
 In the full cockpit, hold either Alt key and move the mouse to look around.
 Release Alt to look straight ahead. The aiming reticle hides during free look.
-Weapons still fire along the ship axis. F3 cycles cockpit layouts.
+The Vulcan has its own turret view. Other weapons fire forward. F3 cycles cockpit layouts.
 Choose full cockpit to use the remastered lighting and Alt free look.
+
+Vulcan turret
+In the full 3D cockpit during single-player flight, select the Vulcan
+(default 2) and hold Alt. The camera sits under the six rotating barrels.
+Move the mouse to aim through 360 degrees, including to either side and
+directly behind. The mount can depress nearly vertically. Its upward
+travel is limited by the hull. Fire with your usual primary fire button.
+The sight displays ship-relative bearing and remaining Vulcan ammunition.
+Release Alt to return to the cockpit, reset zoom and fire forward again.
+Other weapons keep standard free look. The turret is disabled in multiplayer
+and during demo recording and playback. Hold Tab to see the gun under
+the ship in the external view.
 
 Cockpit media
 Press F2 in flight or open Options > Cockpit media > Choose file.

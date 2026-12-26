@@ -19,6 +19,7 @@ Use a 64-bit Windows PC with OpenGL 3.3 compatibility support. The optional medi
 | Control | Action |
 | --- | --- |
 | Hold Alt and move the mouse | Look around independently of steering. Release Alt to recenter and reset zoom. |
+| Hold Alt with the Vulcan selected (2) | Aim the underslung Vulcan turret with the mouse and use primary fire, even directly behind you. Available in single-player outside demos. |
 | Scroll wheel | Zoom in or out, including while looking at the instruments. |
 | Y | Switch the left monitor between weapons and radar. Dots are level with you. Triangles point up or down. |
 | U | Cycle the right monitor through weapons, rear view and your selected media. Missile launches temporarily take over this display. |

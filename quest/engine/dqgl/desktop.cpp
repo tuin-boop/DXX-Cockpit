@@ -98,6 +98,29 @@ void desktop_begin(float sx,float sy)
     dqgl_set_time(SDL_GetTicks()*.001f);
     glGetFloatv(GL_PROJECTION_MATRIX,state().projection.back().data());
 }
+// Sample the same eye-space sources as dqgl's pixel_light for solid voxel parts.
+void desktop_sample_lights(const float point[3], const float ship[3], float rgb[3])
+{
+    const auto &lights=state().pixel_lights;
+    for(size_t i=0;i+8<=lights.size();i+=8){
+        const auto l=lights.data()+i;
+        const auto distance2=[&](const float *p){
+            const float x=l[0]-p[0],y=l[1]-p[1],z=l[2]-p[2];
+            return x*x+y*y+z*z;
+        };
+        // Match the hull's exclusion of its own light.
+        if(l[3]<=0 || distance2(ship)<1.f)continue;
+        const float d2=distance2(point);
+        const bool dim=l[3]<=8.f;
+        const float d=dim?d2/16.f:std::sqrt(d2);
+        if(d>=l[3])continue;
+        const float t=d/l[3];
+        const float fade=dim?1-t*t*(3-2*t):std::min(1.f,5*(1-t));
+        const float strength=fade/(.5f*(d+4+std::sqrt((d-4)*(d-4)+1)));
+        for(int c=0;c<3;++c)rgb[c]+=l[c+4]*strength;
+    }
+}
+
 void desktop_end()
 {
     if(world && state().mark_emissive){

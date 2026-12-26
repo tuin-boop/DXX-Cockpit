@@ -37,6 +37,7 @@ COPYRIGHT 1993-1999 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 #include "inferno.h"
 #include "pyro.h"
 #include "fvi.h"
+#include "vulcan_mount.h"
 #include "remaster.h"
 #include "rle.h"
 #include "palette.h"
@@ -2603,6 +2604,7 @@ void descentquest_particles_draw()
 }
 #endif
 
+#include "vulcan_model.inc"
 void render_frame(grs_canvas &canvas, fix eye_offset, window_rendered_data &window)
 {
 	auto &Objects = LevelUniqueObjectState.Objects;
@@ -2699,7 +2701,11 @@ void render_frame(grs_canvas &canvas, fix eye_offset, window_rendered_data &wind
 	#endif
 
     auto orbit_basis=Viewer->orient;
-    if(pyro::external_view){
+    if(pyro::gun_view){
+        const vulcan_mount gun(*Viewer,true);
+        Viewer_eye=gun.eye;
+        orbit_basis=gun.basis;
+    }else if(pyro::external_view){
         orbit_basis=vm_matrix_x_matrix(Viewer->orient,vm_angles_2_matrix(vms_angvec{
             static_cast<fixang>(pyro::orbit_pitch),0,static_cast<fixang>(pyro::orbit_yaw)}));
         // Sweep from the ship to the eye so closed doors and walls stop the camera.
@@ -2722,7 +2728,7 @@ void render_frame(grs_canvas &canvas, fix eye_offset, window_rendered_data &wind
 #if defined(DXX_DESCENTQUEST)
 		descentquest_eye >= 0 ? descentquest_orient :
 #endif
-		pyro::external_view ? orbit_basis :
+		(pyro::external_view || pyro::gun_view) ? orbit_basis :
         pyro::drawing ? vm_matrix_x_matrix(Viewer->orient, vm_angles_2_matrix(vms_angvec{static_cast<fixang>(pyro::pitch),0,static_cast<fixang>(pyro::yaw)})) :
         (Rear_view && Viewer == ConsoleObject)
         ? vm_matrix_x_matrix(Viewer->orient, vm_angles_2_matrix(vms_angvec{0, 0, INT16_MAX}))
@@ -2772,6 +2778,8 @@ void render_frame(grs_canvas &canvas, fix eye_offset, window_rendered_data &wind
     descentquest_particles_draw();
     if (pyro::drawing) {
         desktop_end();
+        if(pyro::external_view || pyro::gun_view)
+            draw_vulcan(*Viewer,Viewer_eye,orbit_basis,f2fl(Window_scale.x)*65536.f/pyro::zoom,f2fl(Window_scale.y)*65536.f/pyro::zoom);
         DescentQuest_vr_eye=-1;
     }
 #endif

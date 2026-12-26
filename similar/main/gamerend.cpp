@@ -992,10 +992,18 @@ void game_render_frame_mono(const d_robot_info_array &Robot_info, const control_
     const bool orbit=cockpit3d && pyro::orbit && Player_dead_state==player_dead_state::no &&
         Endlevel_sequence==endlevel_sequence::off && !+(Game_mode & GM_MULTI);
     pyro::update_zoom(f2fl(FrameTime),cockpit3d && !orbit && Endlevel_sequence==endlevel_sequence::off);
+    const bool gunner=cockpit3d && pyro::gunner();
+    const float dt=std::clamp(f2fl(FrameTime),0.f,.1f);
+    pyro::rotor=std::fmod(pyro::rotor+dt*1320.f*pyro::spin,360.f);
+    pyro::spin=std::max(0.f,pyro::spin-dt*1.6f);
+    pyro::flash=std::max(0.f,pyro::flash-dt*20.f);
     if(!cockpit3d || orbit)pyro::play_media(false,0);
     if(orbit){
         pyro::external_view=pyro::drawing=true;
         no_draw_hud=1;
+    }
+    else if(gunner){
+        pyro::gun_view=pyro::drawing=true;
     }
     else if (cockpit3d)
     {
@@ -1157,8 +1165,9 @@ void game_render_frame_mono(const d_robot_info_array &Robot_info, const control_
 	{
 	if (cockpit3d)
     {
-        pyro::drawing=pyro::external_view=false;
-        if(!orbit){
+        pyro::drawing=pyro::external_view=pyro::gun_view=false;
+        if(gunner)draw_gun_sight(vulcan_ammo_scale(pi.vulcan_ammo));
+        else if(!orbit){
 
             const float aspect=f2fl(grd_curscreen->sc_aspect)*SHEIGHT/SWIDTH;
             const auto light=compute_object_light(LevelUniqueLightState,LevelUniqueObjectState.Objects.vcptridx(get_local_player().objnum));

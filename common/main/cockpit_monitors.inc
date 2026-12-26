@@ -16,9 +16,62 @@ static bool monitor_visible(Weapon weapon,bool enabled)
     return enabled && GameTime64>=until;
 }
 
+namespace instrument {
+    auto color=[](unsigned rgb){glColor3ub(rgb>>16,rgb>>8,rgb);};
+    auto rect=[](float x,float y,float w,float h){
+        glVertex2f(x,y);glVertex2f(x+w,y);glVertex2f(x+w,y+h);glVertex2f(x,y+h);
+    };
+    auto label=[](float x,float y,const char *str,float size=.52f){
+        // Three by five phosphor glyphs, high bit first.
+        static constexpr unsigned glyphs[]={
+            0x7b6f,0x2c97,0x73e7,0x73cf,0x5bc9,0x79cf,0x79ef,0x7249,0x7bef,0x7bcf,
+            0x7bed,0x6bae,0x7927,0x6b6e,0x79e7,0x79e4,0x796f,0x5bed,0x7497,0x124e,
+            0x5bad,0x4927,0x5fed,0x5f6d,0x7b6f,0x7be4,0x7b7b,0x6bad,0x79cf,0x7492,
+            0x5b6f,0x5b6a,0x5bfd,0x5aad,0x5a92,0x72a7};
+        for(;*str;++str,x+=size*4){
+            const auto c=*str;
+            const unsigned bits=c>='0'&&c<='9'?glyphs[c-'0']:c>='A'&&c<='Z'?glyphs[c-'A'+10]:c=='+'?0x5d0:c=='-'?0x1c0:0;
+            for(int i=0;i<15;++i)if(bits&(1<<(14-i)))rect(x+(i%3)*size,y+(i/3)*size,size,size);
+        }
+    };
+}
+static void draw_gun_sight(unsigned ammo)
+{
+    using namespace instrument;
+    glPushAttrib(GL_ALL_ATTRIB_BITS);
+    glDisable(GL_TEXTURE_2D);glDisable(GL_DEPTH_TEST);glDisable(GL_LIGHTING);
+    glDisable(GL_ALPHA_TEST);glDisable(GL_CULL_FACE);
+    glEnable(GL_BLEND);glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
+    const float w=270.f*SWIDTH/SHEIGHT;
+    glMatrixMode(GL_PROJECTION);glPushMatrix();glLoadIdentity();glOrtho(-w,w,270,-270,-1,1);
+    glMatrixMode(GL_MODELVIEW);glPushMatrix();glLoadIdentity();
+    glBegin(GL_QUADS);
+    glColor4ub(3,14,19,199);
+    rect(-139,218,278,27);rect(-79,-242,158,20);
+    const unsigned yaw=(pyro::gun_yaw*360u+32768u)/65536u%360;
+    const char *bearing=yaw<45||yaw>=315?"FWD":yaw<135?"RIGHT":yaw<225?"REAR":"LEFT";
+    char info[64];
+    std::snprintf(info,sizeof(info),"VULCAN   %03u %-5s   AMMO %05u",yaw,bearing,ammo);
+    color(0x88ffe0);label(-122,226,info,2.1f);
+    color(0xffbf55);label(-60,-236,"TURRET CAM   ALT",1.8f);
+    rect(-139,218,25,1.3f);rect(114,218,25,1.3f);
+    color(0x9cffe3);
+    for(int i=-4;i<=4;++i)rect(i*27.f-.5f,211,1,i%2?3:6);
+    for(int pass=0;pass<2;++pass){
+        const float e=pass?0.f:.8f;
+        color(pass?(pyro::flash>.2f?0xffbe47:0x9dffe5):0x062128);
+        for(float sign:{-1.f,1.f}){
+            rect(sign*14-6-e,-.75f-e,12+2*e,1.5f+2*e);
+            rect(-.75f-e,sign*14-6-e,1.5f+2*e,12+2*e);
+        }
+        rect(-1-e,-1-e,2+2*e,2+2*e);
+    }
+    glEnd();glPopMatrix();glMatrixMode(GL_PROJECTION);glPopMatrix();glMatrixMode(GL_MODELVIEW);glPopAttrib();
+}
 struct contact {float x,up,z,distance;};
 static void draw_threat_scope(const object &ship,const float *axes)
 {
+    using namespace instrument;
     constexpr float range=200;
     std::vector<contact> targets;
     for(const auto &bot:LevelUniqueObjectState.Objects.vcptr){
@@ -35,23 +88,6 @@ static void draw_threat_scope(const object &ship,const float *axes)
     glDisable(GL_CULL_FACE);glDisable(GL_ALPHA_TEST);
     glMatrixMode(GL_PROJECTION);glPushMatrix();glLoadIdentity();glOrtho(0,320,200,0,-1,1);
     glMatrixMode(GL_MODELVIEW);glPushMatrix();glLoadIdentity();
-    auto color=[](unsigned rgb){glColor3ub(rgb>>16,rgb>>8,rgb);};
-    auto rect=[](float x,float y,float w,float h){
-        glVertex2f(x,y);glVertex2f(x+w,y);glVertex2f(x+w,y+h);glVertex2f(x,y+h);
-    };
-    auto label=[&](float x,float y,const char *str,float size=.52f){
-        // Three by five phosphor glyphs, high bit first.
-        static constexpr unsigned glyphs[]={
-            0x7b6f,0x2c97,0x73e7,0x73cf,0x5bc9,0x79cf,0x79ef,0x7249,0x7bef,0x7bcf,
-            0x7bed,0x6bae,0x7927,0x6b6e,0x79e7,0x79e4,0x796f,0x5bed,0x7497,0x124e,
-            0x5bad,0x4927,0x5fed,0x5f6d,0x7b6f,0x7be4,0x7b7b,0x6bad,0x79cf,0x7492,
-            0x5b6f,0x5b6a,0x5bfd,0x5aad,0x5a92,0x72a7};
-        for(;*str;++str,x+=size*4){
-            const auto c=*str;
-            const unsigned bits=c>='0'&&c<='9'?glyphs[c-'0']:c>='A'&&c<='Z'?glyphs[c-'A'+10]:c=='+'?0x5d0:c=='-'?0x1c0:0;
-            for(int i=0;i<15;++i)if(bits&(1<<(14-i)))rect(x+(i%3)*size,y+(i/3)*size,size,size);
-        }
-    };
     glBegin(GL_QUADS);
     color(0x020e0c);rect(63,151,58,43);
     color(0x155346);rect(65,157,54,.22f);rect(98,158,.2f,33);

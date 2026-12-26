@@ -65,6 +65,8 @@ COPYRIGHT 1993-1999 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 #include "homing.h"
 #ifdef DXX_DESKTOP_FX
 #include "weapon_smoke.h"
+#include "pyro.h"
+#include "vulcan_mount.h"
 #endif
 #if defined(DXX_DESCENTQUEST)
 #include "dqvr.h"	/* Descent Quest: VR (quest/engine/dqvr) */
@@ -1352,6 +1354,24 @@ static imobjptridx_t Laser_player_fire_spread_delay(const d_robot_info_array &Ro
 	auto pnt{&Player_ship->gun_points[gun_num]};
 	const auto gun_point{vm_vec_build_rotated(*pnt, vm_transposed_matrix(obj->orient))};
 	auto LaserPos{vm_vec_build_add(obj->pos, gun_point)};
+    const bool mounted=laser_type==weapon_id_type::VULCAN_ID && obj==ConsoleObject && pyro::gunner();
+    auto aim=obj->orient;
+    if(mounted){
+        const vulcan_mount gun(*obj,true);
+        aim=gun.basis;
+        // Sight below the barrel. Converge on the first target along its ray.
+        fvi_info sight;
+        const auto eye_seg=find_point_seg(LevelSharedSegmentState,LevelUniqueSegmentState,gun.eye,
+            vmsegptridx(obj->segnum) DXX_lighting_hack_pass_parameter);
+        if(eye_seg==segment_none)return object_none;
+        const auto ray_end=vm_vec_scale_add(gun.eye,aim.fvec,i2f(300));
+        const auto result=find_vector_intersection(fvi_query{gun.eye,ray_end,fvi_query::unused_ignore_obj_list,
+            &LevelUniqueObjectState,&Robot_info,FQ_IGNORE_POWERUPS,obj},eye_seg,0,sight);
+        const auto target=result==fvi_hit_type::Wall || result==fvi_hit_type::Object?sight.hit_pnt:ray_end;
+        const auto distance=vm_vec_dist(target,gun.eye);
+        LaserPos=vm_vec_scale_add(gun.pivot,aim.fvec,std::min<fix>(fl2f(2.56f),distance/2));
+        if(distance>F1_0)aim.fvec=vm_vec_normalized(vm_vec_build_sub(target,LaserPos));
+    }
 
 	//	If supposed to fire at a delayed time (delay_time), then move this point backwards.
 	if (delay_time)
@@ -1396,10 +1416,10 @@ static imobjptridx_t Laser_player_fire_spread_delay(const d_robot_info_array &Ro
 	}
 
 	//	Now, make laser spread out.
-	auto LaserDir{shot_orientation};
+	auto LaserDir{mounted?aim.fvec:shot_orientation};
 	if ((spreadr != 0) || (spreadu != 0)) {
-		vm_vec_scale_add2(LaserDir, obj->orient.rvec, spreadr);
-		vm_vec_scale_add2(LaserDir, obj->orient.uvec, spreadu);
+		vm_vec_scale_add2(LaserDir, aim.rvec, spreadr);
+		vm_vec_scale_add2(LaserDir, aim.uvec, spreadu);
 	}
 
 	const auto &&objnum = Laser_create_new(LaserDir, LaserPos, vmsegptridx(LaserSeg), obj, laser_type, make_sound);
@@ -1409,6 +1429,7 @@ static imobjptridx_t Laser_player_fire_spread_delay(const d_robot_info_array &Ro
 
 #ifdef DXX_DESKTOP_FX
     if(laser_type==weapon_id_type::VULCAN_ID){
+        if(obj==ConsoleObject){pyro::flash=1.f;pyro::spin=1.f;}
         const float pos[]={f2fl(LaserPos.x),f2fl(LaserPos.y),f2fl(LaserPos.z)};
         const float dir[]={f2fl(LaserDir.x),f2fl(LaserDir.y),f2fl(LaserDir.z)};
         desktop_weapon_smoke(pos,dir,static_cast<int>(LaserSeg),0,true);

@@ -1940,6 +1940,15 @@ void game_disable_cheats()
 
 namespace pyro {
 
+bool gunner(){
+    using namespace dsx;
+    return held && !tab_down && !Rear_view && !(Game_mode&GM_MULTI) &&
+        PlayerCfg.CockpitMode[1]==cockpit_mode_t::full_cockpit &&
+        Player_dead_state==player_dead_state::no && Endlevel_sequence==endlevel_sequence::off &&
+        Newdemo_state==ND_STATE_NORMAL && Viewer==ConsoleObject && ConsoleObject &&
+        ConsoleObject->ctype.player_info.Primary_weapon.get_active()==primary_weapon_index::vulcan;
+}
+
 bool cockpit_wheel(float steps);
 bool cockpit_wheel(float steps)
 {
@@ -1957,6 +1966,8 @@ namespace dsx {
 game_window *game_setup()
 {
     pyro::reset_zoom();
+    pyro::reset();
+    pyro::rotor=pyro::spin=pyro::flash=0;
 
 	PlayerCfg.CockpitMode[1] = PlayerCfg.CockpitMode[0];
 	last_drawn_cockpit = cockpit_mode_t{UINT8_MAX};	// Force cockpit to redraw next time a frame renders.
@@ -2109,7 +2120,8 @@ window_event_result game_window::event_handler(const d_event &event)
                 if (alt && event.type == event_type::mouse_moved)
                 {
                     const auto delta = event_mouse_get_delta(event);
-                    pyro::move(delta[0],delta[1]);
+                    if(pyro::gunner())pyro::aim_gun(delta[0],delta[1]);
+                    else pyro::move(delta[0],delta[1]);
                     if (!delta[2]) return window_event_result::handled;
                 }
                 if (event.type == event_type::key_command || event.type == event_type::key_release)
