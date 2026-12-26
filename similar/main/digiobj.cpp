@@ -1,3 +1,4 @@
+#define DXX_DESKTOP_FX 1
 /*
  * Portions of this file are copyright Rebirth contributors and licensed as
  * described in COPYING.txt.
@@ -48,8 +49,10 @@ COPYRIGHT 1993-1999 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 #include "d_levelstate.h"
 #include <iterator>
 #include <utility>
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 #include "dqaudio.h"
+#include "pyro.h"
+#include "console.h"
 #endif
 
 using std::max;
@@ -201,7 +204,7 @@ static sound_effect digi_unxlat_sound(const sound_effect soundno)
 	throw std::invalid_argument("sound not loaded");
 }
 
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 /* Descent Quest: sounds placed in the mine are heard from where they are
  * (dqaudio), muffled when they come round corners: by how much further
  * their way through the mine (segment to segment) is than the straight line
@@ -218,7 +221,7 @@ static void descentquest_place(const void *so, const sound_channel channel, cons
 
 static std::pair<int, sound_pan> digi_get_sound_loc(const vms_matrix &listener, const vms_vector &listener_pos, const vcsegptridx_t listener_seg, const vms_vector &sound_pos, const vcsegptridx_t sound_seg, fix max_volume, vm_distance max_distance)
 {
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 	descentquest_muffle = 0;
 #endif
 
@@ -236,7 +239,7 @@ static std::pair<int, sound_pan> digi_get_sound_loc(const vms_matrix &listener, 
 
 		const auto path_distance = find_connected_distance(listener_pos, listener_seg, sound_pos, sound_seg, num_search_segs, wall_is_doorway_mask::fly_rendpast);
 		if ( path_distance > -1 )	{
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 			if (static_cast<fix>(distance) > 10 * F1_0)
 				descentquest_muffle = std::clamp((f2fl(static_cast<fix>(path_distance)) / f2fl(static_cast<fix>(distance)) - 1.4f) / 0.8f, 0.0f, 1.0f);
 #endif
@@ -259,7 +262,7 @@ static void digi_update_sound_loc(const vms_matrix &listener, const vms_vector &
 	auto &&[volume, pan] = digi_get_sound_loc(listener, listener_pos, listener_seg, sound_pos, sound_seg, so.max_volume, so.max_distance);
 	so.volume = volume;
 	so.pan = pan;
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 	descentquest_place(&so, so.channel, sound_pos);
 #endif
 }
@@ -535,11 +538,11 @@ static void digi_link_sound_to_pos2(const sound_effect org_soundnum, const vcseg
 	{
 		// Hack to keep sounds from building up...
 		const auto &&[volume, pan] = digi_get_sound_loc(viewer.orient, viewer.pos, segnum.absolute_sibling(viewer.segnum), pos, segnum, max_volume, max_distance);
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 		descentquest_place(nullptr, sound_channel::None, pos);
 #endif
 		digi_play_sample_3d(org_soundnum, pan, volume);
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 		dqaudio_place_done();
 #endif
 		return;
@@ -638,11 +641,16 @@ void digi_sync_sounds()
 	auto &Objects = LevelUniqueObjectState.Objects;
 	auto &vcobjptr = Objects.vcptr;
 	const auto viewer{Viewer};
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 	{
 		/* Descent Quest: where sounds are heard from (dqaudio). */
 		const float p[3]{f2fl(viewer->pos.x), f2fl(viewer->pos.y), f2fl(viewer->pos.z)};
-		dqaudio_listener(p);
+		const auto m=vm_matrix_x_matrix(viewer->orient,vm_angles_2_matrix({static_cast<fixang>(pyro::pitch),0,static_cast<fixang>(pyro::yaw)}));
+        const float axes[]={f2fl(m.rvec.x),f2fl(m.rvec.y),f2fl(m.rvec.z),f2fl(m.uvec.x),f2fl(m.uvec.y),f2fl(m.uvec.z),f2fl(m.fvec.x),f2fl(m.fvec.y),f2fl(m.fvec.z)};
+        desktop_listener(axes);
+        dqaudio_listener(p);
+        static bool logged=false;
+        if(!logged){con_printf(CON_NORMAL,"Spatial audio: %s",dqaudio_status());logged=true;}
 	}
 #endif
 	range_for (auto &s, SoundObjects)

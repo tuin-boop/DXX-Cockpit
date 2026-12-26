@@ -1,3 +1,4 @@
+#define DXX_DESKTOP_FX 1
 /*
  * Portions of this file are copyright Rebirth contributors and licensed as
  * described in COPYING.txt.
@@ -45,7 +46,7 @@ COPYRIGHT 1993-1999 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 #include "physfs-serial.h"
 #include "text.h"
 #include "weapon.h"
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 #include <algorithm>
 #include "dqvr.h"	/* Descent Quest: animation frames in between */
 /* render.cpp: which eye is being drawn (-1: not VR). */
@@ -135,7 +136,7 @@ void do_powerup_frame(const d_vclip_array &Vclip, const vmobjptridx_t obj)
 void draw_powerup(const d_vclip_array &Vclip, grs_canvas &canvas, const object_base &obj)
 {
 	auto &vci = obj.rtype.vclip_info;
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 	/* Descent Quest: in VR (not Descent's own look), a spinning powerup
 	 * turns on between its frames: each frame follows its pixels' motion
 	 * towards the next (dqvr.h). Descent 2 spins odd-numbered objects the
@@ -153,13 +154,13 @@ void draw_powerup(const d_vclip_array &Vclip, grs_canvas &canvas, const object_b
 	}
 #endif
 	draw_object_blob(GameBitmaps, *Viewer, canvas, obj, Vclip[vci.vclip_num].frames[vci.framenum]);
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 	if (descentquest_frames)
 		descentquest_no_next_frame();
 #endif
 }
 
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 /* Descent Quest: the next frame of a powerup's or the hostage's animation
  * (its frames advance in do_powerup_frame; backwards, the one before), and
  * how far towards it. */

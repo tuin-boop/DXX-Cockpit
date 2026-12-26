@@ -1,3 +1,4 @@
+#define DXX_DESKTOP_FX 1
 /*
  * Portions of this file are copyright Rebirth contributors and licensed as
  * described in COPYING.txt.
@@ -605,7 +606,7 @@ polygon_model_index load_polygon_model(const char *filename, int n_textures, int
 
 }
 
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 #include "dqvr.h"
 #include "playsave.h"
 /* Descent Quest (build 102): a model shown on its own (draw_model_picture:
@@ -646,7 +647,7 @@ void draw_model_picture(grs_canvas &canvas, const polymodel &mn, const vms_angve
 		temp_pos.z = DEFAULT_VIEW_DIST;
 
 	const auto &&temp_orient{vm_angles_2_matrix(orient_angles)};
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 	/* Descent Quest (build 102; playtest: the briefings' robots "look a little
 	 * more plain" than in flight): their textures enlarged smoothly as
 	 * robots' are (else, loaded here first, they would keep a wall's crisp
@@ -654,17 +655,17 @@ void draw_model_picture(grs_canvas &canvas, const polymodel &mn, const vms_angve
 	 * softened (interp.cpp); lit per pixel with relief and shine by a
 	 * studio's two lights (dqvr_model_picture_begin), over half of
 	 * Descent's own light, which lights each face as it faces you. */
-	const bool descentquest_lit{DXX_BUILD_DESCENT == 1 && dqvr_session_running() && !dqvr_classic() && dqvr_settings()->pixel_lighting};
+	const bool descentquest_lit{DXX_BUILD_DESCENT == 1 && true && !dqvr_classic() && dqvr_settings()->pixel_lighting};
 	if (descentquest_lit)
 	{
 		dqvr_model_picture_begin(1 / f2fl(Window_scale.x), 1 / f2fl(Window_scale.y), f2fl(fixmul(temp_pos.z, Matrix_scale.z)));
 		lrgb = {F1_0 / 2, F1_0 / 2, F1_0 / 2};
 	}
 	dqvr_set_model_textures(1);
-	DescentQuest_model_picture = dqvr_session_running();
+	DescentQuest_model_picture = true;
 #endif
 	draw_polygon_model(canvas, draw_tmap, temp_pos, temp_orient, nullptr, mn, 0, lrgb, nullptr, alternate_textures{});
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 	DescentQuest_model_picture = 0;
 	dqvr_set_model_textures(0);
 	if (descentquest_lit)
@@ -677,7 +678,7 @@ void draw_model_picture(grs_canvas &canvas, const polymodel &mn, const vms_angve
 		{
 			const auto &bm = GameBitmaps[ObjBitmaps[ObjBitmapPtrs[mn.first_texture + i]]];
 			if (bm.gltexture)
-				dqvr_set_texture_material(bm.gltexture->handle, dsx::descentquest_glowing_bitmap(bm) ? DQVR_MATERIAL_NONE : DQVR_MATERIAL_METAL | DQVR_MATERIAL_HULL);	/* hulls: build 114 */
+				dqvr_set_texture_material(bm.gltexture->handle, ::dsx::descentquest_glowing_bitmap(bm) ? DQVR_MATERIAL_NONE : DQVR_MATERIAL_METAL | DQVR_MATERIAL_HULL);	/* hulls: build 114 */
 		}
 #endif
 	}

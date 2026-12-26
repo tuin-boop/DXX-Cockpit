@@ -302,7 +302,7 @@ std::optional<ai_static_state> build_ai_state_from_untrusted(const uint8_t untru
 }
 #define	MAX_GATE_INDEX	(Super_boss_gate_list.size())
 
-#if defined(DXX_DESCENTQUEST)
+#if 1 // Desktop remaster texture preloading
 namespace dsx {
 /* Descent Quest (build 102): the robots a boss gates in, so ogl.cpp can
  * load their textures as a boss's level starts (not as they form). */

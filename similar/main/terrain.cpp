@@ -1,3 +1,4 @@
+#define DXX_DESKTOP_FX 1
 /*
  * Portions of this file are copyright Rebirth contributors and licensed as
  * described in COPYING.txt.
@@ -46,7 +47,7 @@ COPYRIGHT 1993-1999 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 #include <memory>
 #include <algorithm>
 
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 namespace dsx {
 /* endlevel.cpp (build 114): nothing drawn below the mine exit's base. */
 void descentquest_clip_below_exit(bool on);
@@ -179,14 +180,14 @@ static void draw_cell(grs_canvas &canvas, const vms_vector &Viewer_eye, const in
 		//draw_exit_model();
 		mine_tiles_drawn=-1;
 		window_rendered_data window;
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 		/* Descent Quest (build 115): the mine seen through its exit (its
 		 * tunnel, and the explosions in it) not drawn below the exit's base
 		 * (endlevel.cpp), where the ground is. */
 		descentquest_clip_below_exit(true);
 #endif
 		render_mine(canvas, Viewer_eye, PlayerUniqueEndlevelState.exit_segnum, 0, window);
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 		descentquest_clip_below_exit(false);
 #endif
 		//if (ext_expl_playing)
@@ -423,7 +424,7 @@ void load_terrain(const char *filename)
 	light_array = build_light_table(grid_w, grid_h);
 }
 
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 /* Descent Quest (build 115; playtest: outside, the mine's exit "floating in
  * the air not planted on the ground ... maybe try raising the ground"): the
  * ground under the exit and round it (its grid point and the eight next to

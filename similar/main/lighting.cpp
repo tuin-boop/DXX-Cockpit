@@ -1,3 +1,4 @@
+#define DXX_DESKTOP_FX 1
 /*
  * Portions of this file are copyright Rebirth contributors and licensed as
  * described in COPYING.txt.
@@ -50,6 +51,7 @@ COPYRIGHT 1993-1999 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 #include "powerup.h"
 #include "fvi.h"
 #include "object.h"
+#include "weapon_smoke.h"
 #include "robot.h"
 #include "multi.h"
 #include "palette.h"
@@ -62,7 +64,8 @@ COPYRIGHT 1993-1999 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 #include "d_levelstate.h"
 #include "partial_range.h"
 #include "d_range.h"
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
+#include "remaster.h"
 #include "dqvr.h"	/* Descent Quest: VR settings (quest/engine/dqvr) */
 #include "gameseq.h"	/* Descent Quest: Current_level_num (the doors' lights, per level) */
 #include <cmath>
@@ -534,7 +537,15 @@ static g3s_lrgb compute_light_emission(const d_robot_info_array &Robot_info, d_l
 		if (light_intensity < F1_0) // for every effect we want color, increase light_intensity so the effect becomes barely visible
 			light_intensity = F1_0;
 
-		const auto &&obj_color = build_object_color(GameBitmaps, objp);
+		auto obj_color = build_object_color(GameBitmaps, objp);
+        if(objp.type==object_type::OBJ_FIREBALL){
+            const auto &hit=remaster::laser_hits[static_cast<unsigned>(obj.get_unchecked_index())];
+            if(hit.object==std::addressof(objp) && hit.signature==static_cast<unsigned>(objp.signature) && hit.color[3]>0){
+                // Even a triple hit should light just the patch of wall it struck.
+                light_intensity = std::min<fix>(light_intensity, F1_0 / 6);
+                obj_color={fl2f(hit.color[0]),fl2f(hit.color[1]),fl2f(hit.color[2])};
+            }
+        }
 		const fix rgbsum = obj_color.r + obj_color.g + obj_color.b;
 		// obviously this object did not give us any usable color. so let's do our own but with blackjack and hookers!
 		if (rgbsum <= 0)
@@ -554,6 +565,13 @@ static g3s_lrgb compute_light_emission(const d_robot_info_array &Robot_info, d_l
 }
 
 // ----------------------------------------------------------------------------------------------
+// Use the bolt model/bitmap colour even when coloured scene lighting is disabled.
+g3s_lrgb bolt_color(const object_base &weapon);
+g3s_lrgb bolt_color(const object_base &weapon)
+{
+    return build_object_color(GameBitmaps,weapon);
+}
+
 void set_dynamic_light(const d_robot_info_array &Robot_info, render_state_t &rstate)
 {
 	auto &Objects = LevelUniqueObjectState.Objects;
@@ -602,7 +620,7 @@ void set_dynamic_light(const d_robot_info_array &Robot_info, render_state_t &rst
 		const object &objp = obj;
 		if (objp.type == object_type::OBJ_NONE)
 			continue;
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 		/* Descent Quest: the strength of light cast by lasers, flares,
 		 * explosions and so on is a VR setting (dxx-reality.ini); energy
 		 * shots cast less (descentquest_light_scale).
@@ -623,7 +641,7 @@ void set_dynamic_light(const d_robot_info_array &Robot_info, render_state_t &rst
 	}
 }
 
-#if defined(DXX_DESCENTQUEST) && DXX_BUILD_DESCENT == 1
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX)) && DXX_BUILD_DESCENT == 1
 /* render.cpp: coloured lights (build 82): a wall texture's light (its
  * emission and tint) if it is one of the keyed doors'; a bitmap's colour if
  * it is one of robots' glowing panels. */
@@ -749,7 +767,7 @@ const std::array<uint8_t, 3> *descentquest_model_glow(const auto model_num)
 /* endlevel.cpp (build 113): the exit tunnel's opening while the ship flies it. */
 bool descentquest_exit_opening(std::array<vms_vector, 4> &corners, vms_vector &centre, vms_vector &out);
 
-void descentquest_set_pixel_lights(const d_robot_info_array &Robot_info)
+void descentquest_set_pixel_lights([[maybe_unused]] const d_robot_info_array &Robot_info)
 {
 	/* Every light that can reach what is in front of the eye, each with how
 	 * far the eye is outside its reach; dqgl takes DQVR_MAX_PIXEL_LIGHTS,
@@ -765,8 +783,8 @@ void descentquest_set_pixel_lights(const d_robot_info_array &Robot_info)
 	};
 	static std::vector<found_light> found;
 	found.clear();
-	const auto &view = dcx::Unscaled_matrix;
-	const auto &eye = dcx::View_position;
+	const auto &view = ::dcx::Unscaled_matrix;
+	const auto &eye = ::dcx::View_position;
 	/* relief: how much the light shows up bump-mapped relief (1 fully):
 	 * less for fast lights, whose light sweeps across the bumps so quickly
 	 * that the texture seems to swim. */
@@ -824,13 +842,33 @@ void descentquest_set_pixel_lights(const d_robot_info_array &Robot_info)
 
 	/* Objects, as set_dynamic_light(). */
 	auto &Objects = LevelUniqueObjectState.Objects;
-	auto &vcobjptridx = Objects.vcptridx;
+	// Keep only the nearest visible-sized occluders, in unscaled eye space.
+    float bodies[8][4]{},distances[8]{};
+    int used=0;
+    const bool cast=remaster::get(remaster::shadows)>0;
+    auto &vcobjptridx = Objects.vcptridx;
 	range_for (const auto &&obj, vcobjptridx)
 	{
 		const object &objp = obj;
 		if (objp.type == object_type::OBJ_NONE)
 			continue;
-		auto obj_light_emission{compute_light_emission(Robot_info, LevelUniqueLightState, Vclip, obj)};
+		if(cast && (objp.type==object_type::OBJ_ROBOT || objp.type==object_type::OBJ_WEAPON)
+           && !(objp.flags&(OF_SHOULD_BE_DEAD|OF_EXPLODING))){
+            const auto delta=vm_vec_build_sub(objp.pos,eye);
+            const float x=f2fl(vm_vec_build_dot(delta,view.rvec)),y=f2fl(vm_vec_build_dot(delta,view.uvec)),
+                z=-f2fl(vm_vec_build_dot(delta,view.fvec)),d=x*x+y*y+z*z;
+            const float radius=objp.type==object_type::OBJ_ROBOT?f2fl(objp.size)*.86f:
+                std::clamp(f2fl(objp.size),.32f,1.3f);
+            if(z<10 && d<14400 && radius>0){
+                const int k=used<8?used:std::max_element(distances,distances+8)-distances;
+                if(used<8 || d<distances[k]){
+                    if(used<8)++used;
+                    distances[k]=d;
+                    bodies[k][0]=x;bodies[k][1]=y;bodies[k][2]=z;bodies[k][3]=radius;
+                }
+            }
+        }
+        auto obj_light_emission{compute_light_emission(Robot_info, LevelUniqueLightState, Vclip, obj)};
 		if (const fix boost{descentquest_light_scale(objp)}; boost != F1_0)
 		{
 			obj_light_emission.r = fixmul(obj_light_emission.r, boost);
@@ -873,6 +911,7 @@ void descentquest_set_pixel_lights(const d_robot_info_array &Robot_info)
 	 * (playtest: the tunnel's end should stay in shadow at its edges), a
 	 * faint warm light 8 units out past the opening, reaching 36 units, so
 	 * only the last few metres of the walls catch a little of it. */
+	#if defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX)
 	if (!dqvr_classic())
 	{
 		std::array<vms_vector, 4> corners;
@@ -880,6 +919,7 @@ void descentquest_set_pixel_lights(const d_robot_info_array &Robot_info)
 		if (descentquest_exit_opening(corners, centre, out))
 			add(vm_vec_scale_add(centre, out, F1_0 * 8), g3s_lrgb{F1_0 * 30 / 100, F1_0 * 28 / 100, F1_0 * 24 / 100}, 1.0f, F1_0 * 36);
 	}
+	#endif
 	const int wanted = static_cast<int>(found.size());
 	if (wanted > DQVR_MAX_PIXEL_LIGHTS)
 		std::nth_element(found.begin(), found.begin() + DQVR_MAX_PIXEL_LIGHTS, found.end(),
@@ -888,7 +928,8 @@ void descentquest_set_pixel_lights(const d_robot_info_array &Robot_info)
 	std::array<float, 8 * DQVR_MAX_PIXEL_LIGHTS> lights;
 	for (int i = 0; i < n; ++i)
 		std::copy(found[i].l.begin(), found[i].l.end(), &lights[i * 8]);
-	dqvr_set_pixel_lights(n, lights.data(), wanted);
+	remaster::casters(&bodies[0][0],used);
+    dqvr_set_pixel_lights(n, lights.data(), wanted);
 	/* The level's up (world +y) in this eye's space, for bump mapping. */
 	dqvr_set_world_up(f2fl(view.rvec.y), f2fl(view.uvec.y), -f2fl(view.fvec.y));
 }
@@ -976,7 +1017,7 @@ namespace dsx {
 //compute the lighting for an object.  Takes a pointer to the object,
 //and possibly a rotated 3d point.  If the point isn't specified, the
 //object's center point is rotated.
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 /* Descent Quest: the light a level stores for each segment, which lights the
  * objects in it, is typically three to four times what the segment's walls
  * show (up to sixteen times near bright lights), so robots looked floodlit.
@@ -1002,7 +1043,7 @@ static fix descentquest_static_light(const cscusegment seg)
 		}
 	}
 	/* (no walls at all: about the level's typical ratio) */
-	const fix average{corners ? static_cast<fix>(total / static_cast<fix>(corners)) : seg.u.static_light / 4};
+	const fix average{corners ? total / static_cast<fix>(corners) : seg.u.static_light / 4};
 	return fixmul(average, fl2f(scale));
 }
 #endif
@@ -1014,7 +1055,7 @@ g3s_lrgb compute_object_light(const d_level_unique_light_state &LevelUniqueLight
 
 	//First, get static (mono) light for this segment
 	const cscusegment objsegp = vcsegptr(obj->segnum);
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 	light.r = light.g = light.b = descentquest_static_light(objsegp);
 #else
 	light.r = light.g = light.b = objsegp.u.static_light;
@@ -1073,7 +1114,7 @@ g3s_lrgb compute_object_light(const d_level_unique_light_state &LevelUniqueLight
 	return light;
 }
 
-#if defined(DXX_DESCENTQUEST) && DXX_BUILD_DESCENT == 1
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX)) && DXX_BUILD_DESCENT == 1
 /* Descent Quest: an object's light without the dynamic light averaged over
  * its segment, for objects lit per pixel instead (object.cpp). The dynamic
  * part is added last above, so this is the smoothed static part. */
@@ -1090,8 +1131,8 @@ g3s_lrgb descentquest_object_static_light(const d_level_unique_light_state &Leve
 /* A world position in the eye's space as the per-pixel lights use it. */
 void descentquest_eye_space(const vms_vector &pos, float out[3])
 {
-	const auto &view = dcx::Unscaled_matrix;
-	const auto &eye = dcx::View_position;
+	const auto &view = ::dcx::Unscaled_matrix;
+	const auto &eye = ::dcx::View_position;
 	const float rx = f2fl(pos.x - eye.x), ry = f2fl(pos.y - eye.y), rz = f2fl(pos.z - eye.z);
 	const auto along = [&](const vms_vector &axis) {
 		return rx * f2fl(axis.x) + ry * f2fl(axis.y) + rz * f2fl(axis.z);

@@ -1,3 +1,4 @@
+#define DXX_DESKTOP_FX 1
 /*
  * Portions of this file are copyright Rebirth contributors and licensed as
  * described in COPYING.txt.
@@ -36,7 +37,7 @@ void free_height_array();
 }
 
 void load_terrain(const char *filename);
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 /* Descent Quest (build 115): the ground at the mine's exit raised to at
  * least `least` (height units) at its grid point and the eight round it. */
 void descentquest_raise_terrain(int org_i, int org_j, int least);

@@ -267,7 +267,15 @@ int PHYSFSX_getRealPath(const char *stdPath, std::array<char, PATH_MAX> &realPat
 int PHYSFSX_rename(const char *oldpath, const char *newpath)
 {
 	std::array<char, PATH_MAX> old, n;
-	if (!PHYSFSX_getRealPath(oldpath, old) || !PHYSFSX_getRealPath(newpath, n))
+	// Both paths must belong to the writable game directory. A matching
+    // pilot in the shared HOG folder must never redirect a local save.
+    const auto write_dir=PHYSFS_getWriteDir();
+    const auto old_dir=PHYSFS_getRealDir(oldpath);
+    if (!write_dir || !old_dir || std::strcmp(old_dir,write_dir) || !PHYSFSX_getRealPath(oldpath,old) ||
+        std::strstr(newpath,"..") || std::strchr(newpath,':'))
+        return -1;
+    const auto length=std::snprintf(n.data(),n.size(),"%s%s%s",write_dir,PHYSFS_getDirSeparator(),newpath);
+    if (length<0 || std::cmp_greater_equal(length,n.size()))
 		return -1;
 	return (rename(old.data(), n.data()) == 0);
 }

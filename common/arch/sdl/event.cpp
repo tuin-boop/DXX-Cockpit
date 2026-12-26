@@ -31,6 +31,8 @@
 #include "quest/engine/rebirth/dqmenu.h"	/* Descent Quest: the controllers in the VR menus */
 #endif
 
+namespace pyro { bool cockpit_wheel(float); }
+
 namespace dcx {
 
 namespace {
@@ -132,7 +134,14 @@ void event_poll_state::process_event_batch(const std::ranges::subrange<const SDL
 		window_event_result result;
 		switch(event.type) {
 #if SDL_MAJOR_VERSION == 2
-			case SDL_WINDOWEVENT:
+			case SDL_MOUSEWHEEL:{
+                const float steps=event.wheel.preciseY!=0.f ? event.wheel.preciseY : float(event.wheel.y);
+                if(CGameArg.CtlNoMouse || !steps)continue;
+                if(!pyro::cockpit_wheel(event.wheel.direction==SDL_MOUSEWHEEL_FLIPPED?-steps:steps))continue;
+                result=window_event_result::handled;
+                break;
+            }
+            case SDL_WINDOWEVENT:
 				windowevent_handler(event.window);
 				continue;
 #endif

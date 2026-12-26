@@ -52,7 +52,11 @@ struct disk_expl_wall
 static_assert(sizeof(disk_expl_wall) == 12, "sizeof(disk_expl_wall) wrong");
 #endif
 
-imobjptridx_t object_create_explosion_without_damage(const d_vclip_array &Vclip, vmsegptridx_t segnum, const vms_vector &position, fix size, vclip_index vclip_type);
+struct energy_impact {
+    float color[3];
+    bool extra_sparks;
+};
+imobjptridx_t object_create_explosion_without_damage(const d_vclip_array &Vclip, vmsegptridx_t segnum, const vms_vector &position, fix size, vclip_index vclip_type, const energy_impact *impact = nullptr);
 
 imobjptridx_t object_create_badass_explosion(const d_robot_info_array &Robot_info, imobjptridx_t objp, vmsegptridx_t segnum, const vms_vector &position, fix size, vclip_index vclip_type,
 		fix maxdamage, fix maxdistance, fix maxforce, icobjptridx_t parent);

@@ -32,6 +32,8 @@ COPYRIGHT 1993-1999 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 #include "digi.h"
 #include "menu.h"
 #include "inferno.h"
+#include "remaster.h"
+#include "cockpit_photo.h"
 #include "game.h"
 #include "gr.h"
 #include "key.h"
@@ -1260,6 +1262,7 @@ static void gameplay_config();
 	DXX_MENUITEM(VERB, MENU, TXT_CONTROLS_, controls)	\
 	DXX_MENUITEM(VERB, MENU, "Graphics...", graphics)	\
 	DXX_MENUITEM(VERB, MENU, "Gameplay...", misc)	\
+    DXX_MENUITEM(VERB, MENU, "Cockpit media...", photo) \
 
 #endif
 
@@ -1353,6 +1356,21 @@ window_event_result options_menu::event_handler(const d_event &event)
 				case options_menu_items::controls:
 					input_config();
 					break;
+                case options_menu_items::photo:
+                {
+                    const auto choice=nm_messagebox(menu_title{"Cockpit media"},
+                        {"Choose file...","Use cockpit.png","Hide media","Cancel"},
+                        "PNG, MP4, WebM or MP3\nU cycles the right monitor");
+                    bool ok=true;
+                    if(choice==0){
+                        const auto file=pyro::pick_photo();
+                        if(!file.empty())ok=pyro::set_photo(file);
+                    }else if(choice==1)ok=pyro::set_photo("");
+                    else if(choice==2)ok=pyro::set_photo("off");
+                    if(!ok)nm_messagebox(menu_title{"Cockpit media"},{TXT_OK},
+                        "Cannot open or save this file.\nChoose a local PNG, MP4, WebM or MP3.");
+                    break;
+                }
 				case options_menu_items::graphics:
 					graphics_config();
 					break;
@@ -2284,8 +2302,61 @@ void hud_config()
 	(void)menu;
 }
 
+#define REMASTER_ROWS(VERB) \
+    DXX_MENUITEM(VERB, SLIDER, "Bump detail", fx_relief, remaster::get(remaster::relief), 0, 10) \
+    DXX_MENUITEM(VERB, SLIDER, "Metal shine", fx_shine, remaster::get(remaster::shine), 0, 10) \
+    DXX_MENUITEM(VERB, SLIDER, "Soft edges", fx_edges, remaster::get(remaster::edges), 0, 10) \
+    DXX_MENUITEM(VERB, SLIDER, "Corner shading", fx_corners, remaster::get(remaster::corners), 0, 10) \
+    DXX_MENUITEM(VERB, SLIDER, "Distance haze", fx_haze, remaster::get(remaster::haze), 0, 10) \
+    DXX_MENUITEM(VERB, SLIDER, "Light bloom", fx_bloom, remaster::get(remaster::bloom), 0, 10) \
+    DXX_MENUITEM(VERB, SLIDER, "Particles", fx_particles, remaster::get(remaster::particles), 0, 10) \
+    DXX_MENUITEM(VERB, SLIDER, "Door lighting", fx_doors, remaster::get(remaster::doors), 0, 10) \
+    DXX_MENUITEM(VERB, SLIDER, "Screen glare", fx_screen, remaster::get(remaster::screen), 0, 10) \
+    DXX_MENUITEM(VERB, SLIDER, "Canopy tint", fx_glass, remaster::get(remaster::glass), 0, 10) \
+    DXX_MENUITEM(VERB, SLIDER, "Cloak transparency", fx_cloak, remaster::get(remaster::cloak), 0, 10) \
+    DXX_MENUITEM(VERB, SLIDER, "Shield glow", fx_field, remaster::get(remaster::field), 0, 10) \
+    DXX_MENUITEM(VERB, SLIDER, "Cockpit turn lean", fx_lean, remaster::get(remaster::lean), 0, 10) \
+    DXX_MENUITEM(VERB, SLIDER, "Seat motion", fx_seat, remaster::get(remaster::seat), 0, 10) \
+    DXX_MENUITEM(VERB, SLIDER, "Canopy glare", fx_glare, remaster::get(remaster::glare), 0, 10) \
+    DXX_MENUITEM(VERB, SLIDER, "Glass reflections", fx_reflections, remaster::get(remaster::reflections), 0, 10) \
+    DXX_MENUITEM(VERB, SLIDER, "Glass dust and scratches", fx_wear, remaster::get(remaster::wear), 0, 10) \
+    DXX_MENUITEM(VERB, SLIDER, "Shield damage arcs", fx_arcs, remaster::get(remaster::arcs), 0, 10) \
+    DXX_MENUITEM(VERB, SLIDER, "Explosion light", fx_flashes, remaster::get(remaster::flashes), 0, 10) \
+    DXX_MENUITEM(VERB, SLIDER, "Weapon recoil", fx_recoil, remaster::get(remaster::recoil), 0, 10) \
+    DXX_MENUITEM(VERB, SLIDER, "Engine vibration", fx_engine, remaster::get(remaster::engine), 0, 10) \
+    DXX_MENUITEM(VERB, SLIDER, "Soft shadows", fx_shadows, remaster::get(remaster::shadows), 0, 10) \
+    DXX_MENUITEM(VERB, SLIDER, "Volumetric light", fx_shafts, remaster::get(remaster::shafts), 0, 10) \
+    DXX_MENUITEM(VERB, SLIDER, "Airborne dust", fx_dust, remaster::get(remaster::dust), 0, 10) \
+    DXX_MENUITEM(VERB, SLIDER, "Flashlight brightness", fx_torch, remaster::get(remaster::torch), 0, 10) \
+    DXX_MENUITEM(VERB, CHECK, "Steam Audio (headphones)", fx_spatial, remaster::get(remaster::spatial)) \
+    DXX_MENUITEM(VERB, CHECK, "Per-pixel lights", fx_pixel, remaster::get(remaster::pixel)) \
+    DXX_MENUITEM(VERB, SLIDER, "Textures 1x / 2x / 4x", fx_upscale, remaster::get(remaster::upscale), 0, 2)
+struct remaster_items
+{
+    enum { REMASTER_ROWS(ENUM) };
+    REMASTER_ROWS(DECL);
+    std::array<newmenu_item, REMASTER_ROWS(COUNT)> m;
+    remaster_items(){ REMASTER_ROWS(ADD); }
+};
+struct remaster_menu : remaster_items, newmenu
+{
+    explicit remaster_menu(grs_canvas &src) :
+        newmenu(menu_title{"Remastered effects"}, menu_subtitle{"Restart for texture changes"}, menu_filename{nullptr}, tiny_mode_flag::normal, tab_processing_flag::ignore, adjusted_citem::create(m,0),src){}
+    window_event_result event_handler(const d_event &event) override
+    {
+        if(event.type==event_type::window_close){
+            static_assert(remaster::count==std::tuple_size_v<decltype(m)>);
+            for(unsigned i=0;i<m.size();++i)remaster::set(static_cast<remaster::option>(i),m[i].value);
+            remaster::save();
+        }
+        return newmenu::event_handler(event);
+    }
+};
+#undef REMASTER_ROWS
+
 #define DXX_GRAPHICS_MENU(VERB)	\
-	DXX_MENUITEM(VERB, MENU, "Screen resolution...", opt_gr_screenres)	\
+	DXX_MENUITEM(VERB, MENU, "Remastered effects...", opt_remaster) \
+    DXX_MENUITEM(VERB, MENU, "Screen resolution...", opt_gr_screenres)	\
 	DXX_MENUITEM(VERB, MENU, "HUD Options...", opt_gr_hudmenu)	\
 	DXX_MENUITEM(VERB, SLIDER, TXT_BRIGHTNESS, opt_gr_brightness, gr_palette_get_gamma(), 0, 16)	\
 	DXX_MENUITEM(VERB, TEXT, "", blank1)	\
@@ -2373,7 +2444,8 @@ window_event_result graphics_config_menu::event_handler(const d_event &event)
 		case event_type::newmenu_selected:
 		{
 			auto &citem = static_cast<const d_select_event &>(event).citem;
-			if (citem == opt_gr_screenres)
+			if(citem==opt_remaster) window_create<remaster_menu>(grd_curscreen->sc_canvas);
+            else if (citem == opt_gr_screenres)
 				window_create<screen_resolution_menu>();
 			else if (citem == opt_gr_hudmenu)
 				hud_config();

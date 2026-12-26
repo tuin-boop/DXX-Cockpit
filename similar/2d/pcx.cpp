@@ -88,7 +88,7 @@ static auto load_physfs_blob(const char *const filename)
 		[[unlikely]];
 		con_printf(CON_VERBOSE, "%s:%u: failed to open \"%s\": %s", __FILE__, __LINE__, filename, PHYSFS_getErrorByCode(PHYSFS_getLastErrorCode()));
 	}
-	else if (const std::size_t fsize = PHYSFS_fileLength(file); fsize > 0x100000u)
+	else if (const std::size_t fsize = PHYSFS_fileLength(file); fsize > 20u * 1024u * 1024u)
 	{
 		[[unlikely]];
 		con_printf(CON_VERBOSE, "%s:%u: file too large \"%s\"", __FILE__, __LINE__, filename);

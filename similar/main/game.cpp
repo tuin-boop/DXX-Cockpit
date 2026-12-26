@@ -44,10 +44,14 @@ COPYRIGHT 1993-1999 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 #include "console.h"
 #include "gr.h"
 #include "inferno.h"
+#include "pyro.h"
 #include "game.h"
 #include "key.h"
 #include "config.h"
 #include "object.h"
+#include "cockpit_feed.h"
+#include "cockpit_photo.h"
+#include "remaster.h"
 #include "dxxerror.h"
 #include "joy.h"
 #include "pcx.h"
@@ -280,7 +284,7 @@ void init_cockpit()
 
 	switch( PlayerCfg.CockpitMode[1] ) {
 		case cockpit_mode_t::full_cockpit:
-			game_init_render_sub_buffers(canvas, 0, 0, SWIDTH, (SHEIGHT*2)/3);
+			game_init_render_sub_buffers(canvas, 0, 0, SWIDTH, SHEIGHT);
 			break;
 
 		case cockpit_mode_t::rear_view:
@@ -865,8 +869,8 @@ void record_screenshot_text_metadata(png_struct *const png_ptr, png_info *const 
 #endif
 unsigned write_screenshot_png(PHYSFS_File *const file, const struct tm *const tm, const grs_bitmap &bitmap, const palette_array_t &pal)
 {
-	const unsigned bm_w = ((bitmap.bm_w + 3) & ~3);
-	const unsigned bm_h = ((bitmap.bm_h + 3) & ~3);
+	const unsigned bm_w = bitmap.bm_w;
+	const unsigned bm_h = bitmap.bm_h;
 #if DXX_USE_OGL
 	const unsigned bufsize = bm_w * bm_h * 3;
 	const auto buf = std::make_unique<uint8_t[]>(bufsize);
@@ -907,6 +911,7 @@ unsigned write_screenshot_png(PHYSFS_File *const file, const struct tm *const tm
 #ifdef PNG_TEXT_SUPPORTED
 		record_screenshot_text_metadata(ss.png_ptr, ss.info_ptr);
 #endif
+		png_set_compression_level(ss.png_ptr, 2);
 		png_write_info(ss.png_ptr, ss.info_ptr);
 		std::array<png_byte *, 1024> row_pointers;
 		const auto rpb = row_pointers.begin();
@@ -1032,14 +1037,26 @@ void save_screen_shot(int automap_flag)
 
 #if DXX_USE_OGL
 #if !DXX_USE_OGLES
-	glReadBuffer(GL_FRONT);
+	// Dashboard and bloom copies must read the frame being drawn again
+    // after capturing the presented image.
+    GLint previous_read_buffer;
+    glGetIntegerv(GL_READ_BUFFER,&previous_read_buffer);
+    glReadBuffer(GL_FRONT);
 #endif
+    GLint previous_pack_alignment;
+    glGetIntegerv(GL_PACK_ALIGNMENT,&previous_pack_alignment);
+    glPixelStorei(GL_PACK_ALIGNMENT,1);
 #if DXX_USE_SCREENSHOT_FORMAT_PNG
 	auto write_error = write_screenshot_png(file, tm, grd_curscreen->sc_canvas.cv_bitmap, void /* unused */);
 #elif DXX_USE_SCREENSHOT_FORMAT_LEGACY
-	write_bmp(file, grd_curscreen->get_screen_width(), grd_curscreen->get_screen_height());
+    write_bmp(file, grd_curscreen->get_screen_width(), grd_curscreen->get_screen_height());
+
 	/* write_bmp never fails */
 	std::false_type write_error;
+#endif
+    glPixelStorei(GL_PACK_ALIGNMENT,previous_pack_alignment);
+#if !DXX_USE_OGLES
+    glReadBuffer(previous_read_buffer);
 #endif
 #else
 	grs_canvas &screen_canv = grd_curscreen->sc_canvas;
@@ -1129,6 +1146,12 @@ static void do_cloak_stuff()
 static void do_invulnerable_stuff(player_info &player_info)
 {
 	auto &pl_flags = player_info.powerup_flags;
+	if (cheats.console_god && !+(Game_mode & GM_MULTI))
+	{
+		pl_flags |= player_flag::invulnerable;
+		player_info.invulnerable_time = GameTime64;
+		return;
+	}
 	if (+(pl_flags & player_flag::invulnerable))
 	{
 		if (GameTime64 > player_info.invulnerable_time + INVULNERABLE_TIME_MAX)
@@ -1915,10 +1938,25 @@ void game_disable_cheats()
 //	game_setup()
 // ----------------------------------------------------------------------------
 
-namespace dsx {
+namespace pyro {
 
+bool cockpit_wheel(float steps);
+bool cockpit_wheel(float steps)
+{
+    using namespace dsx;
+    if(!Game_wind || window_get_front()!=Game_wind || pyro::tab_down || Rear_view ||
+       PlayerCfg.CockpitMode[1]!=cockpit_mode_t::full_cockpit || Viewer!=ConsoleObject ||
+       Player_dead_state!=player_dead_state::no || Endlevel_sequence!=endlevel_sequence::off ||
+       (+(Game_mode & GM_MULTI) && !(Game_mode & GM_MULTI_COOP)))return false;
+    pyro::zoom_steps=std::clamp(pyro::zoom_steps+steps,-2.f,10.f);
+    return true;
+}
+}
+
+namespace dsx {
 game_window *game_setup()
 {
+    pyro::reset_zoom();
 
 	PlayerCfg.CockpitMode[1] = PlayerCfg.CockpitMode[0];
 	last_drawn_cockpit = cockpit_mode_t{UINT8_MAX};	// Force cockpit to redraw next time a frame renders.
@@ -1958,7 +1996,11 @@ window_event_result game_window::event_handler(const d_event &event)
 {
 	auto result = window_event_result::ignored;
 
-	switch (event.type)
+	static fix64 tab_start=0;
+    static bool torch_down=false,torch_switched=false,torch_enabled=false;
+    static fix64 torch_start=0;
+    constexpr fix hold_time=F1_0/5;
+    switch (event.type)
 	{
 		case event_type::window_activated:
 			set_screen_mode(SCREEN_GAME);
@@ -1980,6 +2022,11 @@ window_event_result game_window::event_handler(const d_event &event)
 			break;
 
 		case event_type::window_deactivated:
+            pyro::play_media(false,0);
+            pyro::reset();
+            cockpit_feed::u_down=cockpit_feed::y_down=false;
+            pyro::tab_down=pyro::orbit=false;
+            torch_down=torch_switched=false;remaster::flashlight=false;
 			if (!((+(Game_mode & GM_MULTI) && (Newdemo_state != ND_STATE_PLAYBACK)) && Endlevel_sequence == endlevel_sequence::off) )
 				stop_time();
 
@@ -2006,11 +2053,108 @@ window_event_result game_window::event_handler(const d_event &event)
 		case event_type::key_command:
 		case event_type::key_release:
 		case event_type::idle:
-			return ReadControls(LevelSharedRobotInfoState, event, Controls);
+            if(event.type==event_type::key_release && event_key_get_raw(event)==KEY_TAB && pyro::tab_down){
+                const bool tap=!pyro::orbit && timer_query()-tab_start<F1_0/6;
+                pyro::tab_down=pyro::orbit=false;
+                if(tap)do_automap();
+                return window_event_result::handled;
+            }
+            if(event.type==event_type::key_release && event_key_get_raw(event)==KEY_F && torch_down){
+                if(!torch_switched){
+                    if(timer_query()-torch_start>=hold_time)torch_enabled=!torch_enabled;
+                    else if(remaster::flare_key())Controls.state.fire_flare=1;
+                }
+                torch_down=torch_switched=false;
+                return window_event_result::handled;
+            }
+            if(event.type==event_type::key_release){
+                const auto released=event_key_get_raw(event);
+                if((released==KEY_LALT && !keyd_pressed[KEY_RALT]) ||
+                   (released==KEY_RALT && !keyd_pressed[KEY_LALT]))
+                    pyro::zoom_steps=0;
+                if(released==KEY_U)cockpit_feed::u_down=false;
+                if(released==KEY_Y)cockpit_feed::y_down=false;
+            }
+            if (PlayerCfg.CockpitMode[1] == cockpit_mode_t::full_cockpit && !Rear_view && Viewer == ConsoleObject)
+            {
+                if(event.type==event_type::key_command && event_key_get(event)==KEY_TAB &&
+                    !+(Game_mode & GM_MULTI) && Endlevel_sequence==endlevel_sequence::off &&
+                    Player_dead_state==player_dead_state::no && Newdemo_state!=ND_STATE_PLAYBACK){
+                    if(!pyro::tab_down){
+                        tab_start=timer_query();
+                        pyro::tab_down=true;
+                        pyro::orbit_yaw=0;
+                        pyro::orbit_pitch=2900;
+                        pyro::reset();
+                        Controls.pending_mouse_delta.reset();
+                        Controls.mouse_axis[0]=Controls.mouse_axis[1]=0;
+                        Controls.raw_mouse_axis[0]=Controls.raw_mouse_axis[1]=0;
+                    }
+                    return window_event_result::handled;
+                }
+                if(pyro::tab_down && event.type==event_type::mouse_moved){
+                    const auto delta=event_mouse_get_delta(event);
+                    pyro::orbit_move(delta[0],delta[1]);
+                    return window_event_result::handled;
+                }
+                const bool alt = keyd_pressed[KEY_LALT] || keyd_pressed[KEY_RALT];
+                if (!alt) pyro::reset();
+                else if (!pyro::held)
+                {
+                    pyro::held = true;
+                    Controls.pending_mouse_delta.reset();
+                    Controls.mouse_axis[0] = Controls.mouse_axis[1] = 0;
+                    Controls.raw_mouse_axis[0] = Controls.raw_mouse_axis[1] = 0;
+                }
+                if (alt && event.type == event_type::mouse_moved)
+                {
+                    const auto delta = event_mouse_get_delta(event);
+                    pyro::move(delta[0],delta[1]);
+                    if (!delta[2]) return window_event_result::handled;
+                }
+                if (event.type == event_type::key_command || event.type == event_type::key_release)
+                {
+                    const auto raw = event_key_get_raw(event);
+                    if(raw==KEY_F && event.type==event_type::key_command &&
+                        (event_key_get(event)==KEY_F || alt) && remaster::get(remaster::torch)>0){
+                        if(!torch_down)torch_start=timer_query();
+                        torch_down=true;
+                        return window_event_result::handled;
+                    }
+                    if(raw==KEY_U || raw==KEY_Y){
+                        bool &down=raw==KEY_U?cockpit_feed::u_down:cockpit_feed::y_down;
+                        if(event.type==event_type::key_release) return window_event_result::handled;
+                        else if(event_key_get(event)!=raw) return ReadControls(LevelSharedRobotInfoState, event, Controls);
+                        else if(!down){
+                            down=true;
+                            if(raw==KEY_Y) cockpit_feed::radar=!cockpit_feed::radar;
+                            else {
+                                using cockpit_feed::RightDisplay;
+                                auto &mode=cockpit_feed::right;
+                                if(mode==RightDisplay::weapons)mode=RightDisplay::rear;
+                                else if(mode==RightDisplay::rear && cockpit_feed::photo_available)mode=RightDisplay::photo;
+                                else mode=RightDisplay::weapons;
+                                cockpit_feed::tracking=false;
+                            }
+                        }
+                        return window_event_result::handled;
+                    }
+                    if (raw == KEY_LALT || raw == KEY_RALT) return window_event_result::handled;
+                }
+            }
+            else pyro::reset();
+            return ReadControls(LevelSharedRobotInfoState, event, Controls);
 
 		case event_type::window_draw:
+            if(pyro::tab_down && timer_query()-tab_start>=F1_0/6)pyro::orbit=true;
+            if(torch_down && !torch_switched && timer_query()-torch_start>=hold_time){
+                torch_switched=true;
+                torch_enabled=!torch_enabled;
+            }
+            remaster::flashlight=torch_enabled && Endlevel_sequence==endlevel_sequence::off &&
+                PlayerCfg.CockpitMode[1]==cockpit_mode_t::full_cockpit && !Rear_view && Viewer==ConsoleObject;
 #if defined(DXX_DESCENTQUEST)
-			/* Descent Quest: with a menu, the automap or the pause screen in
+            /* Descent Quest: with a menu, the automap or the pause screen in
 			 * front of the game, the game's view isn't drawn in VR: they are
 			 * shown on the menus' panel, in the dark (dqvr). Its picture
 			 * starts black here: Rebirth draws them over the game's view,
@@ -2037,7 +2181,9 @@ window_event_result game_window::event_handler(const d_event &event)
 				result = GameProcessFrame(LevelSharedRobotInfoState);
 			}
 
-			if (!Automap_active)		// efficiency hack
+			pyro::media_suspended=!!time_paused || Automap_active;
+            if(pyro::media_suspended)pyro::play_media(false,0);
+            if (!Automap_active)		// efficiency hack
 			{
 				if (force_cockpit_redraw) {			//screen need redrawing?
 					init_cockpit();
@@ -2048,6 +2194,8 @@ window_event_result game_window::event_handler(const d_event &event)
 			break;
 
 		case event_type::window_close:
+            pyro::close_media();
+            pyro::invalidate_media();
 			digi_stop_digi_sounds();
 
 			if ( (Newdemo_state == ND_STATE_RECORDING) || (Newdemo_state == ND_STATE_PAUSED) )
@@ -2585,13 +2733,15 @@ bool FireLaser(player_info &player_info, const control_info &Controls)
 			player_info.energy = energy;
 
 			{
-				int dg, db;
-				const int dr = Fusion_charge >> 11;
-				if (Fusion_charge < F1_0*2)
-					dg = 0, db = dr;
-				else
-					dg = dr, db = 0;
-				PALETTE_FLASH_ADD(dr, dg, db);
+				// Keep normal charging visible without accumulating a full-screen
+                // flash every frame. Preserve stronger flashes from other sources.
+                const int dr = Fusion_charge >> 11;
+                if (Fusion_charge < F1_0*2) {
+                    const int tint = std::min(9, dr / 5);
+                    PALETTE_FLASH_ADD(std::clamp(tint - PaletteRedAdd, 0, tint), 0,
+                        std::clamp(tint - PaletteBlueAdd, 0, tint));
+                } else
+                    PALETTE_FLASH_ADD(dr, dr, 0);
 			}
 
 			if (Fusion_next_sound_time > GameTime64 + F1_0/8 + D_RAND_MAX/4) // GameTime64 is smaller than max delay - player in new level?

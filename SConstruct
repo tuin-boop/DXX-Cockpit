@@ -5409,6 +5409,9 @@ class DXXProgram(DXXCommon):
 # Descent Quest: the VR menus, on Rebirth's side (built only with
 # CPPFLAGS=-DDXX_DESCENTQUEST; otherwise empty).
 'quest/engine/rebirth/dqmenu.cpp',
+'quest/engine/dqgl/desktop.cpp',
+'quest/engine/dqvr/dqfx.cpp',
+'quest/engine/dqvr/dqaudio.cpp',
 # Descent Quest (build 107): the game's own music played live (libADLMIDI).
 'quest/engine/rebirth/dqmusic.cpp',
 ),

@@ -1,3 +1,4 @@
+#include "weapon_smoke.h"
 // Descent Quest: light particles, for depth in VR.
 //
 // Descent's explosions, shots and glowing surfaces are flat pictures. In VR a
@@ -21,9 +22,9 @@
 // particles (0 off, 1 as designed, up to 2).
 #include "dqvr.h"
 
-#include <EGL/egl.h>
+#include "desktop_gl.h"
 
-#include "../compat/GLES/gl.h"	// Rebirth's OpenGL ES 1 calls, emulated by dqgl
+#include "desktop_draw.h"	// Rebirth's OpenGL ES 1 calls, emulated by dqgl
 
 #include <algorithm>
 #include <cmath>
@@ -49,6 +50,9 @@ enum class Kind : uint8_t
 	spark,
 	cinder,
 	smoke,
+    exhaust,
+    powder,
+    flame,
 	ember,
 	trail,
 };
@@ -67,12 +71,15 @@ struct Particle
 };
 
 constexpr size_t MAX_PARTICLES = 1400;
+constexpr size_t MAX_PLUMES = 480;
+size_t plumes=0;
+bool plume(Kind k){return k==Kind::exhaust || k==Kind::powder;}
 constexpr size_t MAX_EMBERS = 160;	// of those, at most
 constexpr float SPARK_DRAG = 3.2f, CINDER_DRAG = 1.4f, SMOKE_DRAG = 1.0f;	// per second
 constexpr float SPARK_STREAK = 0.035f, CINDER_STREAK = 0.02f;	// seconds of motion a streak shows
 constexpr float SPARKS = 0.88f, SPARK_ALPHA = 0.95f;	// a little subtler than first designed
 constexpr float EMBER_POPS = 0.0045f;	// per square unit of lava in view, per second (1.9 embers each, on average)
-constexpr float TRAIL_RATE = 240.0f, TRAIL_ALPHA = 0.6f;	// dots a second behind a missile, and how strong where it leaves it
+constexpr float TRAIL_RATE = 125.0f, TRAIL_ALPHA = 0.31f;	// dots a second behind a missile, and how strong where it leaves it
 constexpr float TRAIL_LENGTH = 7.5f, TRAIL_WIDTH = 0.8f;	// units (about 2 m); of the missile's half width
 constexpr float SMOKE_ALPHA = 0.40f;	// soot: faint
 constexpr float NEAREST = 0.6f;	// closer than this to the eye, a particle is skipped
@@ -155,11 +162,12 @@ int outside_mouth = -1;
 
 Particle *add(Kind kind)
 {
-	if (particles.size() >= MAX_PARTICLES || (kind == Kind::ember && embers >= MAX_EMBERS))
+	if ((plume(kind) && plumes>=MAX_PLUMES) || particles.size() >= MAX_PARTICLES || (kind == Kind::ember && embers >= MAX_EMBERS))
 		return nullptr;
 	particles.push_back({});
 	Particle &q = particles.back();
 	q.kind = kind;
+    plumes+=plume(kind);
 	q.segment = spawn_segment;
 	q.seed = random01();
 	q.angle = random_between(0, 6.2831853f);
@@ -219,6 +227,24 @@ void appearance(const Particle &q, float out[4], float *size)
 			out[3] = (1 - t * t) * flicker;
 			break;
 		}
+        case Kind::flame:
+            std::copy(q.color,q.color+3,out);
+            out[3]=q.grow;
+            break;
+        case Kind::exhaust:
+        case Kind::powder:
+        {
+            const bool gun=q.kind==Kind::powder;
+            const float heat=std::exp(-q.age*(gun?22.f:7.f));
+            const float expansion=1.f-std::exp(-q.age*(gun?1.4f:.45f));
+            const float grey=(gun?.53f:.37f)+.17f*q.seed+.09f*expansion;
+            out[0]=grey+.48f*heat;
+            out[1]=grey+.02f+.10f*heat;
+            out[2]=grey+.05f-.19f*heat;
+            *size=q.size+q.grow*(.68f*expansion+.32f*t);
+            out[3]=(gun?.32f:.42f)*(1.f-.62f*expansion)*(1.f-smooth(.22f,1.f,t));
+            break;
+        }
 		case Kind::smoke:
 		{
 			// Soot: near black, a touch warm, thinning as it swells a little.
@@ -494,6 +520,125 @@ void draw_batch(const Batch &b, GLuint texture, bool smoke)
 
 extern "C" {
 
+// Rebuild the flame each frame on the actual motor axis, including in turns.
+// The bright inner core is much shorter than the flickering amber envelope.
+void desktop_rocket_flame(const float *pos,const float *axis,float radius)
+{
+    const float gain=std::min(amount(),1.f);
+    if(gain<=0)return;
+    const float width=std::clamp(.53f+.35f*radius,.58f,1.08f);
+    const float phase=clock_seconds*49.f+pos[0]*.15f+pos[1]*.32f;
+    const float length=(3.9f+width*1.9f)*(1.f+.083f*std::sin(phase)+.05f*std::cos(phase*1.7f));
+    for(int i=0;i<24;++i){
+        auto *q=add(Kind::flame);
+        if(!q)return;
+        const float u=i/24.f;
+        const float ripple=std::sin(phase-19.f*u);
+        const float core=1.f-smooth(.02f,.46f,u);
+        const float jitter=u*.095f;
+        for(int k=0;k<3;++k)
+            q->p[k]=pos[k]-axis[k]*(length*u+.05f)+jitter*std::sin(phase+k*2.f-8.f*u);
+        q->size=width*(.72f+.61f*smooth(0.f,.21f,u))*(1.f-.82f*u)*(1.f+.11f*ripple);
+        q->color[0]=1.f;
+        q->color[1]=.13f+.27f*(1.f-u)+.51f*core;
+        q->color[2]=.024f+.55f*core*core;
+        q->grow=gain*(.73f+.12f*ripple)*(1.f-smooth(.45f,1.f,u));
+        q->life=1.f;
+    }
+}
+
+void desktop_ship_flame(const float *pos,const float *axis,float drive)
+{
+    if(amount()<=0)return;
+    const float phase=clock_seconds*53.f+pos[0]*2.f+pos[2];
+    const float length=(1.2f+5.4f*drive)*(1.f+.08f*std::sin(phase)+.055f*std::sin(phase*1.6f));
+    for(int i=0;i<40;++i){
+        auto *q=add(Kind::flame);
+        if(!q)return;
+        const float t=i/40.f;
+        const float knot=.5f+.5f*std::cos(24.f*t-1.6f*std::sin(phase));
+        const float core=1.f-smooth(.06f,.49f,t);
+        for(int k=0;k<3;++k)
+            q->p[k]=pos[k]-axis[k]*(length*t+.08f)+.10f*t*std::sin(k*2.f+phase-10.f*t);
+        q->size=(.86f+.22f*knot)*(1.f-.69f*t)*(.68f+.32f*drive);
+        q->color[0]=1.f;
+        q->color[1]=.095f+.29f*(1.f-t)+core*.54f;
+        q->color[2]=.025f+core*core*.75f;
+        q->grow=(.39f+.14f*knot)*(1.f-smooth(.45f,1.f,t))*std::sqrt(drive);
+        q->life=1.f;
+    }
+}
+
+void desktop_blast(const float *pos,int segment,float scale,bool plasma,bool fusion)
+{
+    const float gain=amount();
+    if(gain<=0)return;
+    auto *slot=&remaster::blasts[0];
+    for(auto &b:remaster::blasts){
+        if(b.age>=remaster::burn_time){slot=&b;break;}
+        if(b.plasma!=slot->plasma ? b.plasma : b.age>slot->age)slot=&b;
+    }
+    if(plasma && !slot->plasma && slot->age<remaster::burn_time)return;
+    slot->plasma=plasma;
+    slot->fusion=fusion;
+    std::copy_n(pos,3,slot->center);
+    slot->age=0;
+    slot->scale=scale;
+    const int count=how_many(154.f*gain*scale*scale);
+    for(int i=0;i<count;++i){
+        const bool spark=fusion || plasma || i%4!=0;
+        auto *q=add(spark?Kind::spark:Kind::cinder);
+        if(!q)break;
+        q->segment=segment;
+        float dir[3];random_direction(dir);
+        const float speed=spark?random_between(55.f,120.f):random_between(18.f,43.f);
+        for(int k=0;k<3;++k){
+            q->p[k]=pos[k];
+            q->v[k]=dir[k]*speed*std::sqrt(scale);
+        }
+        q->age=-random_between(0.f,.18f);
+        q->life=random_between(.65f,spark?1.35f:2.4f);
+        q->size=random_between(.16f,spark?.34f:.55f);
+        if(fusion){
+            q->color[0]=.75f;q->color[1]=.21f;q->color[2]=1.f;
+            q->life*=.57f;
+        }else if(plasma){
+            q->color[0]=.16f;q->color[1]=1.f;q->color[2]=.35f;
+            q->life*=.64f;
+        }else{
+            q->color[0]=1.f;q->color[1]=.41f;q->color[2]=.09f;
+        }
+    }
+}
+
+// A short forward jet at the barrel, or a continuous wake sampled by distance.
+void desktop_weapon_smoke(const float *pos,const float *velocity,int segment,float dt,bool gun)
+{
+    const float gain=amount();
+    if(gain<=0 || plumes>=MAX_PLUMES)return;
+    const float speed=std::sqrt(dot3(velocity,velocity));
+    if(!gun && speed<2)return;
+    const float span=std::clamp(dt,0.f,.1f);
+    const int count=how_many((gun?1.9f:span*std::min(105.f,speed*.65f))*gain);
+    for(int i=0;i<count;++i){
+        auto *q=add(gun?Kind::powder:Kind::exhaust);
+        if(!q)return;
+        q->segment=segment;
+        const float back=span*(i+random01())/count;
+        float d[3];
+        random_direction(d);
+        const float jet=gun?random_between(6.f,12.f):-.024f;
+        const float spread=random_between(1.2f,gun?3.5f:4.2f);
+        for(int k=0;k<3;++k){
+            q->p[k]=pos[k]-velocity[k]*back+d[k]*.13f;
+            q->v[k]=velocity[k]*jet+d[k]*spread;
+        }
+        q->life=gun?random_between(1.35f,2.7f):random_between(6.f,10.f);
+        q->size=gun?random_between(.22f,.45f):random_between(.52f,.89f);
+        q->grow=gun?random_between(1.4f,2.6f):random_between(4.5f,7.8f);
+    }
+}
+
 void dqvr_fx_explosion(const float pos[3], float size, const float color[3], const float *normal, int style, float seconds)
 {
 	const float a = amount();
@@ -565,7 +710,24 @@ void dqvr_fx_explosion(const float pos[3], float size, const float color[3], con
 	// drifting out a little, gone in under a second.
 	if (style != DQVR_FX_FIREBALL_SOOT)
 		return;
-	const int puffs = how_many(std::clamp(0.3f * size + 1, 2.0f, 4.0f) * std::min(a, 1.0f));
+	// Slow, broad rolls behind the faster blast debris.
+    const int rolls=how_many(std::clamp(size,3.f,10.f)*a);
+    for(int i=0;i<rolls;++i){
+        auto *q=add(Kind::exhaust);
+        if(!q)break;
+        float d[3];
+        outwards(normal,.75f,d);
+        const float speedOut=random_between(2.5f,6.5f);
+        for(int k=0;k<3;++k){
+            q->p[k]=pos[k]+.25f*d[k];
+            q->v[k]=d[k]*speedOut;
+        }
+        q->age=-random_between(.04f,.24f);
+        q->life=random_between(7.f,11.f);
+        q->size=random_between(.9f,1.6f);
+        q->grow=random_between(5.f,9.f);
+    }
+    const int puffs = how_many(std::clamp(0.3f * size + 1, 2.0f, 4.0f) * std::min(a, 1.0f));
 	const float burn = std::clamp(seconds, 0.3f, 3.0f);
 	for (int i = 0; i < puffs; ++i)
 	{
@@ -701,15 +863,18 @@ void dqvr_fx_frame(float seconds)
 {
 	frame_seconds = std::clamp(seconds, 0.0f, 0.1f);
 	const float dt = frame_seconds;
+    for(auto &b:remaster::blasts)if(b.age<remaster::burn_time)b.age+=dt/(b.fusion?.17f+.47f*b.scale:b.plasma?(.045f+1.08f*b.scale):(.28f+.72f*b.scale));
 	clock_seconds = std::fmod(clock_seconds + dt, 3600.0f);
 	halos.clear();
 	exit_light.on = false;	// (build 113: given again each frame it is seen)
 	const float spark_keep = std::exp(-SPARK_DRAG * dt), cinder_keep = std::exp(-CINDER_DRAG * dt), smoke_keep = std::exp(-SMOKE_DRAG * dt);
 	size_t out = 0;
 	embers = 0;
+    plumes=0;
 	for (size_t i = 0; i < particles.size(); ++i)
 	{
 		Particle q = particles[i];
+        if(q.kind==Kind::flame)continue;
 		const bool started = q.age >= 0;
 		q.age += dt;
 		if (q.age >= q.life)
@@ -726,6 +891,17 @@ void dqvr_fx_frame(float seconds)
 					for (float &v : q.v)
 						v *= cinder_keep;
 					break;
+                case Kind::exhaust:
+                case Kind::powder:
+                {
+                    const float phase=q.seed*31.f+q.age*1.6f;
+                    q.angle+=dt*(q.seed-.5f)*1.7f;
+                    for(float &v:q.v)v*=smoke_keep;
+                    q.v[0]+=dt*.55f*std::sin(phase);
+                    q.v[1]+=dt*(.53f+.28f*std::cos(phase));
+                    q.v[2]+=dt*.48f*std::cos(phase*.75f);
+                    break;
+                }
 				case Kind::smoke:
 					for (float &v : q.v)
 						v *= smoke_keep;
@@ -739,7 +915,8 @@ void dqvr_fx_frame(float seconds)
 						q.v[k] = q.v[k] * (1 - 0.4f * dt) + d[k] * 1.2f * dt;
 					break;
 				}
-				case Kind::trail:
+				case Kind::flame:
+                case Kind::trail:
 					break;
 			}
 			for (int k = 0; k < 3; ++k)
@@ -750,7 +927,8 @@ void dqvr_fx_frame(float seconds)
 				continue;
 		}
 		embers += q.kind == Kind::ember;
-		particles[out++] = q;
+		plumes+=plume(q.kind);
+        particles[out++] = q;
 	}
 	particles.resize(out);
 }
@@ -1011,8 +1189,13 @@ void dqvr_fx_draw(const float eye[3], const float view[9], float scale_x, float 
 		float a[3] = {dot3(rel, right), dot3(rel, up), dot3(rel, forward)};
 		if (a[2] < NEAREST)
 			continue;
-		float color[4], s;
+		float color[4]{}, s;
 		appearance(q, color, &s);
+        if(q.kind==Kind::flame)color[3]*=smooth(NEAREST,2.1f,a[2]);
+        if(plume(q.kind)){
+            // Limit near-camera overdraw, fading through clouds instead of popping.
+            color[3]*=smooth(NEAREST,std::max(1.8f,s*.79f),a[2]);
+        }
 		if (color[3] <= 0.01f || s <= 0)
 			continue;
 		// A streak from where it was a moment ago (sparks, cinders), else a
@@ -1064,7 +1247,7 @@ void dqvr_fx_draw(const float eye[3], const float view[9], float scale_x, float 
 		};
 		static constexpr float uv[4][2] = {{0, 0}, {1, 0}, {1, 1}, {0, 1}};
 		static constexpr int order[6] = {0, 1, 2, 0, 2, 3};
-		Batch &batch = q.kind == Kind::smoke ? veil : glow;
+		Batch &batch = (q.kind == Kind::smoke || plume(q.kind)) ? veil : glow;
 		for (const int i : order)
 		{
 			// As Rebirth hands them to GL: its field-of-view scaling, z backwards.
@@ -1130,7 +1313,9 @@ void dqvr_fx_draw(const float eye[3], const float view[9], float scale_x, float 
 void dqvr_fx_clear(void)
 {
 	particles.clear();
+    for(auto &b:remaster::blasts)b={};
 	embers = 0;
+    plumes=0;
 }
 
 }

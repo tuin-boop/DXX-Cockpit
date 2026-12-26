@@ -1,3 +1,4 @@
+#define DXX_DESKTOP_FX 1
 /*
  * This file is part of the DXX-Rebirth project <https://github.com/dxx-rebirth/dxx-rebirth/>.
  * It is copyright by its individual contributors, as recorded in the
@@ -30,7 +31,7 @@
 #include "d_range.h"
 #include "d_zip.h"
 #include "partial_range.h"
-#if defined(DXX_DESCENTQUEST) && DXX_BUILD_DESCENT == 1
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX)) && DXX_BUILD_DESCENT == 1
 /* Descent Quest: softened edges on models (quest/engine/dqvr). */
 #include <algorithm>
 #include <cmath>
@@ -312,7 +313,7 @@ protected:
 	}
 };
 
-#if defined(DXX_DESCENTQUEST) && DXX_BUILD_DESCENT == 1
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX)) && DXX_BUILD_DESCENT == 1
 /* Descent Quest: softened edges on models (setting edges), as on walls: for
  * each textured polygon drawn, the polygons across its edges (found once a
  * model, by the two points they share), so that dqgl can soften the seams
@@ -381,13 +382,13 @@ public:
 			return;
 		if (!(g3_check_normal_facing(*vp(p+4),*vp(p+16)) > 0))
 			return;
-#if defined(DXX_DESCENTQUEST) && DXX_BUILD_DESCENT == 1
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX)) && DXX_BUILD_DESCENT == 1
 		/* Descent Quest: robots' glowing textures (render.cpp: their red
 		 * panels) drawn as lights in VR, not Descent's own look: self-lit,
 		 * glowing twice as strongly as a wall (DQVR_EMISSIVE_LIGHT; not
 		 * when cloaked: drawn flat). */
 		const bool descentquest_light{(DescentQuest_vr_eye >= 0 || DescentQuest_model_picture) && !dqvr_classic() && tmap_drawer_ptr == draw_tmap &&
-			dsx::descentquest_glowing_bitmap(*model_bitmaps[w(p + 28)])};
+			::dsx::descentquest_glowing_bitmap(*model_bitmaps[w(p + 28)])};
 		/* The polygons across its edges, with the light each gets (from
 		 * its own facing, as Descent lights them), for softened edges;
 		 * not on glowing parts. */
@@ -406,14 +407,14 @@ public:
 			}
 #endif
 		//calculate light from surface normal
-#if defined(DXX_DESCENTQUEST) && DXX_BUILD_DESCENT == 1
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX)) && DXX_BUILD_DESCENT == 1
 		auto light = (glow_values && glow_num < glow_values->size())
 #else
 		const auto &&light = (glow_values && glow_num < glow_values->size())
 #endif
 			? get_glow_light((*glow_values)[std::exchange(glow_num, -1)]) //yes glow
 			: get_noglow_light(p); //no glow
-#if defined(DXX_DESCENTQUEST) && DXX_BUILD_DESCENT == 1
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX)) && DXX_BUILD_DESCENT == 1
 		if (descentquest_light)
 		{
 			/* 20% brighter than the texture (playtest, build 83: their glow
@@ -433,7 +434,7 @@ public:
 			uvl_list[i].l = average_light;
 		}
 		g3_draw_tmap(canvas, nv, prepare_point_list<MAX_POINTS_PER_POLY>(nv, p), uvl_list, lrgb_list, *model_bitmaps[w(p + 28)], tmap_drawer_ptr);
-#if defined(DXX_DESCENTQUEST) && DXX_BUILD_DESCENT == 1
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX)) && DXX_BUILD_DESCENT == 1
 		if (descentquest_edges)
 			dqvr_set_edges(0, nullptr, nullptr, nullptr, 0);
 		if (descentquest_light)
@@ -678,7 +679,7 @@ static auto iterate_polymodel(auto p, auto &state)
 	return p;
 }
 
-#if defined(DXX_DESCENTQUEST) && DXX_BUILD_DESCENT == 1
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX)) && DXX_BUILD_DESCENT == 1
 /* Models' textured polygons that glow (an OP_GLOW before them: engines,
  * lights), found with their neighbours. */
 std::unordered_set<const uint8_t *> descentquest_glowing;
@@ -1192,7 +1193,7 @@ int g3_poly_get_color(const uint8_t *p)
 //is really a separate pipeline.
 void g3_draw_polygon_model(grs_bitmap *const *const model_bitmaps, polygon_model_points &Interp_point_list, grs_canvas &canvas, const tmap_drawer_type tmap_drawer_ptr, const submodel_angles anim_angles, const g3s_lrgb model_light, const glow_values_t *const glow_values, const uint8_t *const p)
 {
-#if defined(DXX_DESCENTQUEST) && DXX_BUILD_DESCENT == 1
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX)) && DXX_BUILD_DESCENT == 1
 	/* Descent Quest: the model being drawn (the outermost call), for
 	 * softened edges. */
 	static unsigned descentquest_depth;

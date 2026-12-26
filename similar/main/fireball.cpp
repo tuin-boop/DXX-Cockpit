@@ -1,3 +1,4 @@
+#define DXX_DESKTOP_FX 1
 /*
  * Portions of this file are copyright Rebirth contributors and licensed as
  * described in COPYING.txt.
@@ -40,8 +41,11 @@ COPYRIGHT 1993-1999 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 
 #include "inferno.h"
 #include "object.h"
+#include "cockpit_feed.h"
 #include "vclip.h"
 #include "game.h"
+#include "weapon_smoke.h"
+#include <cmath>
 #include "robot.h"
 #include "sounds.h"
 #include "player.h"
@@ -72,7 +76,7 @@ COPYRIGHT 1993-1999 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 #include "d_zip.h"
 #include "partial_range.h"
 #include "segiter.h"
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 #include "dqvr.h"	/* Descent Quest: sparks from explosions (quest/engine/dqvr/dqfx.cpp) */
 #include "piggy.h"
 #include <span>
@@ -404,7 +408,7 @@ static bool can_collide(const object *const weapon_object, const object_base &it
 
 }
 
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 namespace {
 /* Descent Quest: a vclip's colour, at full strength (the brightest channel
  * 1): the average of its middle frame's coloured pixels. Black if none. */
@@ -522,18 +526,21 @@ bool descentquest_energy_hit(const segment &seg, const vms_vector &position, con
 		Weapon_info[*nearest].damage_radius == 0;
 }
 
-void descentquest_explosion_sparks(const d_vclip_array &Vclip, const shared_segment &seg, const unique_segment &useg, const vms_vector &position, const fix size, const vclip_index vclip_type)
+void descentquest_explosion_sparks(const d_vclip_array &Vclip, const shared_segment &seg, const unique_segment &useg, const vms_vector &position, const fix size, const vclip_index vclip_type, const energy_impact *impact)
 {
 	if (vclip_type == vclip_index::player_appearance || vclip_type == vclip_index::powerup_disappearance || vclip_type == vclip_index::morphing_robot)
 		return;
 	for (const auto &wi : partial_const_range(Weapon_info, N_weapon_types))
-		if (wi.flash_vclip == vclip_type)
+		if (!impact && wi.flash_vclip == vclip_type)
 			return;
 	const auto &vc = Vclip[vclip_type];
 	if (!vc.num_frames)
 		return;
 	float color[3];
-	descentquest_vclip_color(vc, color);
+	if (impact)
+        std::copy_n(impact->color, 3, color);
+    else
+        descentquest_vclip_color(vc, color);
 	auto &vcvertptr = LevelSharedSegmentState.get_vertex_state().get_vertices().vcptr;
 	float nearest{std::max(f2fl(size) * 0.6f, 1.5f)}, normal[3]{};
 	bool against{false}, lava{false};
@@ -560,20 +567,30 @@ void descentquest_explosion_sparks(const d_vclip_array &Vclip, const shared_segm
 	/* Energy shots' hits throw fewer, shorter sparks: many of them, fired
 	 * in quick succession, would be distracting. */
 	auto style{descentquest_explosion_style(vc)};
-	if (style == DQVR_FX_SPARKS && descentquest_energy_hit(static_cast<const segment &>(seg), position, vclip_type))
+	if (impact)
+        style = impact->extra_sparks ? DQVR_FX_SPARKS : DQVR_FX_SPARKS_LIGHT;
+    else if (style == DQVR_FX_SPARKS && descentquest_energy_hit(static_cast<const segment &>(seg), position, vclip_type))
 		style = DQVR_FX_SPARKS_LIGHT;
 	/* In this segment (they stay in the mine: dqvr_fx_set_where). */
 	dqvr_fx_set_segment(static_cast<int>(&static_cast<const segment &>(seg) - &LevelSharedSegmentState.get_segments().front()));
-	dqvr_fx_explosion(pos, f2fl(size), color, against ? normal : nullptr, style, f2fl(vc.play_time));
+	if(ConsoleObject && (style==DQVR_FX_FIREBALL || style==DQVR_FX_FIREBALL_SOOT)){
+        const float distance=f2fl(vm_vec_dist_quick(position,ConsoleObject->pos));
+        const float radius=std::clamp(f2fl(size)*3.f,10.f,65.f);
+        const float exposure=std::max(0.f,1.f-distance/radius);
+        cockpit_feed::blast=std::max(cockpit_feed::blast,exposure*exposure);
+    }
+    // Tune the spark fan independently of the small animated flash.
+    const float spark_size = impact ? (impact->extra_sparks ? 1.65f : 1.05f) : f2fl(size);
+    dqvr_fx_explosion(pos, spark_size, color, against ? normal : nullptr, style, f2fl(vc.play_time));
 	dqvr_fx_set_segment(-1);
 }
 }
 #endif
 
-imobjptridx_t object_create_explosion_without_damage(const d_vclip_array &Vclip, const vmsegptridx_t segnum, const vms_vector &position, const fix size, const vclip_index vclip_type)
+imobjptridx_t object_create_explosion_without_damage(const d_vclip_array &Vclip, const vmsegptridx_t segnum, const vms_vector &position, const fix size, const vclip_index vclip_type, const energy_impact *impact)
 {
-#if defined(DXX_DESCENTQUEST)
-	descentquest_explosion_sparks(Vclip, segnum, segnum, position, size, vclip_type);
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
+	descentquest_explosion_sparks(Vclip, segnum, segnum, position, size, vclip_type, impact);
 #endif
 	const auto &&obj_fireball{obj_create(LevelUniqueObjectState, LevelSharedSegmentState, LevelUniqueSegmentState, object_type::OBJ_FIREBALL, underlying_value(vclip_type), segnum, position, &vmd_identity_matrix, size, object::control_type::explosion, object::movement_type::None, render_type::RT_FIREBALL)};
 	if (obj_fireball)
@@ -744,6 +761,12 @@ static imobjptridx_t object_create_explosion_with_damage(const d_robot_info_arra
 
 								phys_apply_force(obj_iter, vforce);
 								phys_apply_rot(obj_iter, vforce2);
+                                if(get_player_id(obj_iter)==Player_num && obj_explosion_origin!=object_none &&
+                                   obj_explosion_origin->type==object_type::OBJ_WEAPON && damage>0)
+                                    {
+                                        cockpit_feed::hit(std::clamp(f2fl(damage)*.045f,.32f,1.05f));
+                                        cockpit_feed::blast=std::max(cockpit_feed::blast,std::min(1.f,f2fl(damage)*.043f));
+                                    }
 								if (obj_iter->shields >= 0)
 								{
 #if DXX_BUILD_DESCENT == 2
@@ -774,6 +797,21 @@ imobjptridx_t object_create_badass_explosion(const d_robot_info_array &Robot_inf
 {
 	auto &Objects{LevelUniqueObjectState.Objects};
 	auto &vmobjptridx{Objects.vmptridx};
+    if(objp!=object_none && objp->type==object_type::OBJ_WEAPON){
+        const auto id=get_weapon_id(objp);
+        const auto &weapon=Weapon_info[id];
+        // Ignore laser hits on volatile walls. Only explosive warheads contribute.
+        if(weapon.damage_radius>0){
+            const auto difficulty=GameUniqueState.Difficulty_level;
+            float power=f2fl(weapon.strength[difficulty]);
+            if(id==weapon_id_type::SMART_ID)
+                power+=.25f*NUM_SMART_CHILDREN*f2fl(Weapon_info[weapon_id_type::PLAYER_SMART_HOMING_ID].strength[difficulty]);
+            const float sizeFactor=id==weapon_id_type::MEGA_ID?1.f:std::clamp(
+                .16f+.69f*std::sqrt(std::max(0.f,power)/199.f)+.15f*f2fl(weapon.damage_radius)/80.f,.28f,.92f);
+            const float center[]={f2fl(position.x),f2fl(position.y),f2fl(position.z)};
+            desktop_blast(center,static_cast<int>(objp->segnum),sizeFactor);
+        }
+    }
 	const imobjptridx_t rval{object_create_explosion_with_damage(Robot_info, Vclip, vmobjptridx, objp, segnum, position, size, vclip_type, maxdamage, maxdistance, maxforce, parent)};
 
 	if ((objp != object_none) && (objp->type == object_type::OBJ_WEAPON))
@@ -1597,6 +1635,17 @@ static void maybe_delete_object(object_base &del_obj)
 
 //	-------------------------------------------------------------------------------------------------------
 //blow up an object.  Takes the object to destroy, and the point of impact
+// Called at the visible breakup, never when the delay placeholder is created.
+static void robot_blast(const d_robot_info_array &robots,const object &robot)
+{
+    if(robot.type!=object_type::OBJ_ROBOT)return;
+    const auto &ri=robots[get_robot_id(robot)];
+    const float hp=std::max(0.f,f2fl(ri.strength));
+    const float sizeFactor=std::clamp(.15f+.023f*std::sqrt(hp)+.025f*f2fl(robot.size),.28f,.88f);
+    const float center[]={f2fl(robot.pos.x),f2fl(robot.pos.y),f2fl(robot.pos.z)};
+    desktop_blast(center,static_cast<int>(robot.segnum),sizeFactor);
+}
+
 void explode_object(d_level_unique_object_state &LevelUniqueObjectState, const d_robot_info_array &Robot_info, const d_level_shared_segment_state &LevelSharedSegmentState, d_level_unique_segment_state &LevelUniqueSegmentState, const vmobjptridx_t hitobj, const fix delay_time)
 {
 	if (hitobj->flags & OF_EXPLODING) return;
@@ -1625,6 +1674,8 @@ void explode_object(d_level_unique_object_state &LevelUniqueObjectState, const d
 			maybe_delete_object(hitobj);		//no explosion, die instantly
 			return;
 		}
+
+        robot_blast(Robot_info,*hitobj);
 
 		//don't make debris explosions have physics, because they often
 		//happen when the debris has hit the wall, so the fireball is trying
@@ -1687,6 +1738,8 @@ void do_explosion_sequence(const d_robot_info_array &Robot_info, object &obj)
 #endif
 			return object_create_explosion_without_damage(Vclip, vmsegptridx(del_obj->segnum), spawn_pos, fixmul(del_obj->size, EXPLOSION_SCALE), vclip_num);
 		}()};
+
+        if(expl_obj!=object_none)robot_blast(Robot_info,*del_obj);
 
 		if (del_obj->contains.count > 0 && !(Game_mode & GM_MULTI)) { // Multiplayer handled outside of this code!!
 			//	If dropping a weapon that the player has, drop energy instead, unless it's vulcan, in which case drop vulcan ammo.

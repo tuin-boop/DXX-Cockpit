@@ -1,3 +1,4 @@
+#define DXX_DESKTOP_FX 1
 /*
  * This file is part of the DXX-Rebirth project <https://github.com/dxx-rebirth/dxx-rebirth/>.
  * It is copyright by its individual contributors, as recorded in the
@@ -22,7 +23,7 @@
 
 #include <SDL.h>
 #include <SDL_mixer.h>
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 #include "dqaudio.h"
 #include "quest/engine/rebirth/dqmusic.h"	/* Descent Quest (build 108): the master gain */
 #endif
@@ -527,7 +528,7 @@ static Mix_Chunk &mixdigi_convert_sound(const sound_effect i)
 // Volume 0-F1_0
 sound_channel digi_mixer_start_sound(sound_effect soundnum, const fix volume, const sound_pan pan, const int looping, const int loop_start, const int loop_end, sound_object *const so)
 {
-#if !defined(DXX_DESCENTQUEST)
+#if !(defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 	(void)so;
 #endif
 	if (!digi_initialised)
@@ -556,7 +557,7 @@ sound_channel digi_mixer_start_sound(sound_effect soundnum, const fix volume, co
 
 	const int mix_loop = looping * -1;
 	Mix_PlayChannel(channel, &(SoundChunks[soundnum]), mix_loop);
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 	/* Descent Quest: a sound placed in the mine is heard from where it is
 	 * (dqaudio's effect, after SDL_mixer's volume): its panning stays
 	 * centred. */
@@ -586,7 +587,7 @@ void digi_mixer_set_channel_volume(const sound_channel channel, const int volume
 void digi_mixer_set_channel_pan(const sound_channel channel, const sound_pan pan)
 {
 	int mix_pan = fix2byte(static_cast<fix>(pan));
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 	/* Descent Quest: heard from where it is (dqaudio): centred. */
 	if (dqaudio_spatial(static_cast<int>(underlying_value(channel))))
 	{

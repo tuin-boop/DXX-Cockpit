@@ -1521,9 +1521,13 @@ static int load_briefing_screen(grs_canvas &canvas, briefing *const br, const ch
 		bald_guy_load("btexture.xxx", br->background, gr_palette) == pcx_result::SUCCESS)
 	{
 	}
-	else if ((pcx_error = pcx_read_bitmap_or_default(fname2, br->background, gr_palette)) != pcx_result::SUCCESS)
+	else if (d_stricmp(fname2, fname) && pcx_read_bitmap(fname2, br->background, gr_palette) == pcx_result::SUCCESS)
+    {
+        // The HD add-on supplied a usable replacement.
+    }
+    else if ((pcx_error = pcx_read_bitmap_or_default(fname, br->background, gr_palette)) != pcx_result::SUCCESS)
 	{
-		con_printf(CON_URGENT, "%s:%u: error: loading briefing screen <%s> failed: PCX load error: %s (%u)", __FILE__, __LINE__, fname2, pcx_errormsg(pcx_error), static_cast<unsigned>(pcx_error));
+		con_printf(CON_URGENT, "%s:%u: error: loading briefing screen <%s> failed: PCX load error: %s (%u)", __FILE__, __LINE__, fname, pcx_errormsg(pcx_error), static_cast<unsigned>(pcx_error));
 	}
 
 	// Hack: Make sure black parts of robot are shown black

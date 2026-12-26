@@ -1954,6 +1954,7 @@ static window_event_result FinalCheats(const d_level_shared_robot_info_state &Le
 
 	if (gotcha == &game_cheats::invul)
 	{
+		cheats.console_god = false;
 		player_info.invulnerable_time = GameTime64+i2f(1000);
 		auto &pl_flags = player_info.powerup_flags;
 		pl_flags ^= player_flag::invulnerable;
@@ -2097,6 +2098,10 @@ static window_event_result FinalCheats(const d_level_shared_robot_info_state &Le
 	return window_event_result::handled;
 }
 
+#if DXX_BUILD_DESCENT == 1
+#include "pilot_console.inc"
+#endif
+
 // Internal Cheat Menu
 #ifndef RELEASE
 
@@ -2136,7 +2141,8 @@ public:
 		{
 			auto &player_info = get();
 			player_info.FakingInvul = 0;
-			player_info.invulnerable_time = GameTime64+i2f(1000);
+			cheats.console_god = false;
+		player_info.invulnerable_time = GameTime64+i2f(1000);
 		}
 		return *this;
 	}
@@ -2347,7 +2353,15 @@ window_event_result ReadControls(const d_level_shared_robot_info_state &LevelSha
 		}
 		else
 		{
-			window_event_result r = FinalCheats(LevelSharedRobotInfoState);
+			#if DXX_BUILD_DESCENT == 1
+            if (key == KEY_LAPOSTRO && !+(Game_mode & GM_MULTI) && Player_dead_state == player_dead_state::no)
+            {
+                (void)key_ascii();
+                (void)window_create<pilot_console>(grd_curscreen->sc_canvas);
+                return window_event_result::handled;
+            }
+#endif
+            window_event_result r = FinalCheats(LevelSharedRobotInfoState);
 			if (r == window_event_result::ignored)
 				r = HandleSystemKey(key, event_key_get_source(event));
 			if (r == window_event_result::ignored)

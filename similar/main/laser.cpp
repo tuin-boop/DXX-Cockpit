@@ -1,3 +1,4 @@
+#define DXX_DESKTOP_FX 1
 /*
  * Portions of this file are copyright Rebirth contributors and licensed as
  * described in COPYING.txt.
@@ -32,6 +33,7 @@ COPYRIGHT 1993-1999 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 #include "bm.h"
 #include "digi.h"
 #include "object.h"
+#include "cockpit_feed.h"
 #include "laser.h"
 #include "segment.h"
 #include "fvi.h"
@@ -61,6 +63,9 @@ COPYRIGHT 1993-1999 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 #include "d_underlying_value.h"
 #include "partial_range.h"
 #include "homing.h"
+#ifdef DXX_DESKTOP_FX
+#include "weapon_smoke.h"
+#endif
 #if defined(DXX_DESCENTQUEST)
 #include "dqvr.h"	/* Descent Quest: VR (quest/engine/dqvr) */
 #endif
@@ -1402,6 +1407,13 @@ static imobjptridx_t Laser_player_fire_spread_delay(const d_robot_info_array &Ro
 	if (objnum == object_none)
 		return object_none;
 
+#ifdef DXX_DESKTOP_FX
+    if(laser_type==weapon_id_type::VULCAN_ID){
+        const float pos[]={f2fl(LaserPos.x),f2fl(LaserPos.y),f2fl(LaserPos.z)};
+        const float dir[]={f2fl(LaserDir.x),f2fl(LaserDir.y),f2fl(LaserDir.z)};
+        desktop_weapon_smoke(pos,dir,static_cast<int>(LaserSeg),0,true);
+    }
+#endif
 #if DXX_BUILD_DESCENT == 2
 	create_awareness_event(obj, player_awareness_type_t::PA_WEAPON_WALL_COLLISION, LevelUniqueRobotAwarenessState);
 
@@ -1582,7 +1594,19 @@ void Laser_do_weapon_sequence(const d_robot_info_array &Robot_info, const vmobjp
 		return;
 #endif
 
-	//delete weapons that are not moving
+	#ifdef DXX_DESKTOP_FX
+    // Emit in the simulation, including missiles behind the player or outside the view.
+    if(obj->render_type==render_type::RT_POLYOBJ && Weapon_info[get_weapon_id(obj)].damage_radius>0){
+        const auto &v=obj->mtype.phys_info.velocity;
+        const auto &wi=Weapon_info[get_weapon_id(obj)];
+        const fix length=std::max(fixmul(obj->size,wi.po_len_to_width_ratio),obj->size);
+        const auto tail=vm_vec_scale_add(obj->pos,obj->orient.fvec,-fixmul(length,F1_0*9/10));
+        const float pos[]={f2fl(tail.x),f2fl(tail.y),f2fl(tail.z)};
+        const float vel[]={f2fl(v.x),f2fl(v.y),f2fl(v.z)};
+        desktop_weapon_smoke(pos,vel,static_cast<int>(obj->segnum),f2fl(FrameTime),false);
+    }
+#endif
+    //delete weapons that are not moving
 	const auto Difficulty_level{GameUniqueState.Difficulty_level};
 	if (	!((d_tick_count ^ static_cast<uint16_t>(obj->signature)) & 3) &&
 			(get_weapon_id(obj) != weapon_id_type::FLARE_ID) &&
@@ -1862,6 +1886,8 @@ void do_laser_firing_player(object &plrobj)
 			if (!shot_fired)
 				break;
 			rval += shot_fired;
+            cockpit_feed::fire(Primary_weapon==primary_weapon_index::fusion?1.f:
+                Primary_weapon==primary_weapon_index::vulcan?.22f:.46f);
 #if defined(DXX_DESCENTQUEST)
 			if (dqvr_settings()->haptic_shots)
 				dqvr_haptic_for(DQVR_HAND_RIGHT, 0.3f, 0.03f, "shots");	/* Descent Quest: a kick per shot */
@@ -2319,6 +2345,12 @@ void do_missile_firing(const secondary_weapon_index weapon, const vmobjptridx_t 
 #if defined(DXX_DESCENTQUEST)
 		dqvr_haptic_for(DQVR_HAND_LEFT, 0.7f, 0.08f, "missiles");	/* Descent Quest: a missile leaving */
 #endif
+        if(&plrobj==ConsoleObject && !is_proximity_bomb_or_player_smart_mine(weapon_index)){
+            cockpit_feed::fire(.85f);
+            cockpit_feed::missile=objnum.get_unchecked_index();
+            cockpit_feed::signature=objnum->signature;
+            cockpit_feed::tracking=true;
+        }
 		/* Toggle between the left and right missile guns.
 		 */
 		if (base_weapon_gun == player_gun_number::_4)

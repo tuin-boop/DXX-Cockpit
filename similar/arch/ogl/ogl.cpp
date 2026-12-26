@@ -1,3 +1,4 @@
+#define DXX_DESKTOP_FX 1
 /*
  * This file is part of the DXX-Rebirth project <https://github.com/dxx-rebirth/dxx-rebirth/>.
  * It is copyright by its individual contributors, as recorded in the
@@ -55,7 +56,7 @@
 #include "laser.h"
 #include "player.h"
 #include "robot.h"
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 #include "fuelcen.h"	/* Descent Quest (build 102): the robot makers, cached at a level's start */
 #include "ai.h"	/* (and the boss flag's values) */
 #endif
@@ -70,7 +71,8 @@
 #include "d_levelstate.h"
 #include "d_zip.h"
 #include "partial_range.h"
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
+#include "desktop_draw.h"
 #include "dqvr.h"	/* Descent Quest: settings (quest/engine/dqvr) */
 #endif
 
@@ -126,6 +128,7 @@ union flatten_array
 namespace dcx {
 
 static std::unique_ptr<GLubyte[]> texbuf;
+static size_t texbuf_capacity;
 
 unsigned last_width=~0u,last_height=~0u;
 int GL_TEXTURE_2D_enabled=-1;
@@ -157,7 +160,7 @@ static void ogl_freetexture(ogl_texture &gltexture);
 
 static void ogl_loadbmtexture(grs_bitmap &bm, bool edgepad)
 {
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 	/* Descent Quest: anisotropic filtering is set in dxx-reality.ini. */
 	ogl_loadbmtexture_f(bm, CGameCfg.TexFilt, dqvr_settings()->anisotropic_filtering > 1, edgepad);
 #else
@@ -397,7 +400,7 @@ void ogl_cache_polymodel_textures(const polygon_model_index model_num)
 	const auto &po = Polygon_models[model_num];
 	unsigned i = po.first_texture;
 	const unsigned last_texture = i + po.n_textures;
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 	/* Descent Quest: models' textures are enlarged smoothly (dqvr.h). */
 	dqvr_set_model_textures(1);
 #endif
@@ -407,14 +410,14 @@ void ogl_cache_polymodel_textures(const polygon_model_index model_num)
 		PIGGY_PAGE_IN(objbitmap);
 		ogl_loadbmtexture(GameBitmaps[objbitmap], 1);
 	}
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 	dqvr_set_model_textures(0);
 #endif
 }
 
 }
 
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 /* Descent Quest: how the frames of the vclip being cached are enlarged:
  * as sprites (explosions; smoothly, the large ones too; the shockwave
  * rings as glow sprites, their outlines smoothed), soft sprites (energy
@@ -446,7 +449,7 @@ int DescentQuest_mirror_blit;
 
 static void ogl_cache_vclip_textures(const vclip &vc)
 {
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 	dqvr_set_sprite(descentquest_vclip_sprite != DQVR_SPRITE ? descentquest_vclip_sprite : dsx::descentquest_shockwave(vc) ? DQVR_SPRITE_RING :
 		dsx::descentquest_misty(vc) ? DQVR_SPRITE_MISTY : DQVR_SPRITE, 0);
 #endif
@@ -455,7 +458,7 @@ static void ogl_cache_vclip_textures(const vclip &vc)
 		PIGGY_PAGE_IN(i);
 		ogl_loadbmtexture(GameBitmaps[i], 0);
 	}
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 	dqvr_set_sprite(DQVR_SPRITE_NONE, 0);
 #endif
 }
@@ -466,7 +469,7 @@ static void ogl_cache_vclipn_textures(const d_vclip_array &Vclip, const vclip_in
 		ogl_cache_vclip_textures(Vclip[i]);
 }
 
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 /* Descent Quest: an animation whose motion is followed between its frames
  * in VR (spinning powerups, the hostage; dqvr.h): its frames loaded as
  * walls are, keeping their pixels, and the motion from each to the next
@@ -500,7 +503,7 @@ static void ogl_cache_weapon_textures(const d_vclip_array &Vclip, const weapon_i
 	ogl_cache_vclipn_textures(Vclip, w.wall_hit_vclip);
 	if (w.render == weapon_info::render_type::vclip)
 	{
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 		/* Energy shots as soft sprites; mines (build 82) not: their frames
 		 * were made hazy and at most 83% opaque with them, so a mine looked
 		 * translucent (on levels where they were loaded here; elsewhere
@@ -514,7 +517,7 @@ static void ogl_cache_weapon_textures(const d_vclip_array &Vclip, const weapon_i
 		descentquest_vclip_sprite = descentquest_mine ? DQVR_SPRITE_NONE : DQVR_SPRITE_SOFT;
 #endif
 		ogl_cache_vclipn_textures(Vclip, w.weapon_vclip);
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 		descentquest_vclip_sprite = DQVR_SPRITE;
 #endif
 	}
@@ -529,6 +532,7 @@ namespace dsx {
 
 void ogl_cache_level_textures(void)
 {
+    desktop_prepare();
 	auto &Effects = LevelUniqueEffectsClipState.Effects;
 	auto &Objects = LevelUniqueObjectState.Objects;
 	auto &vcobjptridx = Objects.vcptridx;
@@ -592,7 +596,7 @@ void ogl_cache_level_textures(void)
 						ogl_loadbmtexture(bm2, 1);
 					}
 				}
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 				/* Descent Quest: the energy centre's field (its sparkles)
 				 * is enlarged as a glow sprite: its outlines smoothed, not
 				 * crisp, soft-edged and a little translucent. */
@@ -607,7 +611,7 @@ void ogl_cache_level_textures(void)
 					dqvr_set_seamless(1);
 #endif
 				ogl_loadbmtexture(*bm, 0);
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 				if (descentquest_seamless)
 					dqvr_set_seamless(0);
 				if (descentquest_sparkles)
@@ -634,7 +638,7 @@ void ogl_cache_level_textures(void)
 		{
 			if (objp->type == object_type::OBJ_POWERUP && objp->render_type == render_type::RT_POWERUP)
 			{
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 				descentquest_cache_moving_vclip(Vclip, objp->rtype.vclip_info.vclip_num);
 #else
 				ogl_cache_vclipn_textures(Vclip, objp->rtype.vclip_info.vclip_num);
@@ -665,7 +669,7 @@ void ogl_cache_level_textures(void)
 					ogl_cache_weapon_textures(Vclip, Weapon_info, w);
 				}
 			}
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 			/* Descent Quest: the hostage too (Rebirth loads its frames when
 			 * first drawn). */
 			else if (objp->type == object_type::OBJ_HOSTAGE && objp->render_type == render_type::RT_HOSTAGE)
@@ -692,7 +696,7 @@ void ogl_cache_level_textures(void)
 					ogl_cache_polymodel_textures(objp->rtype.pobj_info.model_num.dsx);
 			}
 		}
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 		/* Descent Quest (build 102): the flash robots arrive in (vclip
 		 * 10, mtrl01: from a robot maker, gated in by a boss, a boss
 		 * teleporting) and the robots that can arrive (the robot makers',
@@ -729,7 +733,7 @@ void ogl_cache_level_textures(void)
 				if (objp->type == object_type::OBJ_ROBOT && Robot_info[get_robot_id(objp)].boss_flag != boss_robot_id::None)
 					boss = true;
 			if (boss)
-				for (const auto id : dsx::descentquest_boss_gate_list())
+				for (const auto id : ::dsx::descentquest_boss_gate_list())
 					cache_robot(underlying_value(id));
 		}
 #endif
@@ -738,7 +742,7 @@ void ogl_cache_level_textures(void)
 	r_cachedtexcount = r_texcount;
 }
 
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 /* Descent Quest: animation frames in between (dqvr.h). Around drawing frame
  * `current` of an animation: its next frame, and how far the time has gone
  * towards it. Either frame not loaded yet is loaded here, as drawing it
@@ -1095,7 +1099,7 @@ void _g3_draw_poly(grs_canvas &canvas, const std::span<g3_draw_tmap_point *const
 	const auto color_g{rgb.g / 63.0f};
 	const auto color_b{rgb.b / 63.0f};
 
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 	/* Descent Quest: energy shots' models take a finer opacity than the
 	 * fade levels give (object.cpp, dqvr_set_model_alpha). */
 	const float color_a = (canvas.cv_fade_level >= GR_FADE_OFF)
@@ -1108,7 +1112,7 @@ void _g3_draw_poly(grs_canvas &canvas, const std::span<g3_draw_tmap_point *const
 		: 1.0 - static_cast<float>(canvas.cv_fade_level) / (static_cast<float>(GR_FADE_LEVELS) - 1.0);
 #endif
 
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 	/* Descent Quest (build 101): the ship's shield shell (object.cpp) in its colour. */
 	const bool descentquest_shell{DescentQuest_flat_colour[0] + DescentQuest_flat_colour[1] + DescentQuest_flat_colour[2] > 0};
 #endif
@@ -1122,7 +1126,7 @@ void _g3_draw_poly(grs_canvas &canvas, const std::span<g3_draw_tmap_point *const
 		c[0] = color_r;
 		c[1] = color_g;
 		c[2] = color_b;
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 		if (descentquest_shell)
 		{
 			c[0] = DescentQuest_flat_colour[0];
@@ -1139,12 +1143,12 @@ void _g3_draw_poly(grs_canvas &canvas, const std::span<g3_draw_tmap_point *const
 
 	glVertexPointer(3, GL_FLOAT, 0, vertices.flat.data());
 	glColorPointer(4, GL_FLOAT, 0, color_array.flat.data());
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 	if (descentquest_shell)
 		glDepthMask(GL_FALSE);	/* (seen through: it hides nothing behind it) */
 #endif
 	glDrawArrays(GL_TRIANGLE_FAN, 0, pointlist.size());
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 	if (descentquest_shell)
 		glDepthMask(GL_TRUE);
 #endif
@@ -1168,7 +1172,7 @@ void _g3_draw_tmap(grs_canvas &canvas, const std::span<g3_draw_tmap_point *const
 		ogl_texwrap(gltexture, GL_REPEAT);
 		r_tpolyc++;
 		color_alpha = (canvas.cv_fade_level >= GR_FADE_OFF) ? 1.0 : (1.0 - static_cast<float>(canvas.cv_fade_level) / (static_cast<float>(GR_FADE_LEVELS) - 1.0));
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 		/* Descent Quest: energy shots' models (object.cpp, dqvr_set_model_alpha). */
 		if (canvas.cv_fade_level < GR_FADE_OFF && dqvr_model_alpha() > 0)
 			color_alpha = dqvr_model_alpha();
@@ -1202,7 +1206,7 @@ void _g3_draw_tmap(grs_canvas &canvas, const std::span<g3_draw_tmap_point *const
 		vert[2] = -f2glf(point->p3_vec.z);
 		color[3] = color_alpha;
 		if (tmap_drawer_ptr == draw_tmap_flat) {
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 			/* Descent Quest (build 101): the ship's shield shell's colour (else black, the cloak's). */
 			color[0] = DescentQuest_flat_colour[0];
 			color[1] = DescentQuest_flat_colour[1];
@@ -1234,13 +1238,13 @@ void _g3_draw_tmap(grs_canvas &canvas, const std::span<g3_draw_tmap_point *const
 		glTexCoordPointer(2, GL_FLOAT, 0, texcoord_array.flat.data());
 	}
 	
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 	const bool descentquest_shell{tmap_drawer_ptr == draw_tmap_flat && DescentQuest_flat_colour[0] + DescentQuest_flat_colour[1] + DescentQuest_flat_colour[2] > 0};
 	if (descentquest_shell)
 		glDepthMask(GL_FALSE);	/* (the ship's shield shell: seen through, it hides nothing) */
 #endif
 	glDrawArrays(GL_TRIANGLE_FAN, 0, nv);
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 	if (descentquest_shell)
 		glDepthMask(GL_TRUE);
 #endif
@@ -1256,7 +1260,7 @@ void _g3_draw_tmap(grs_canvas &canvas, const std::span<g3_draw_tmap_point *const
 void _g3_draw_tmap_2(grs_canvas &canvas, const std::span<g3_draw_tmap_point *const> pointlist, const std::span<const g3s_uvl, 4> uvl_list, const std::span<const g3s_lrgb, 4> light_rgb, grs_bitmap &bmbot, grs_bitmap &bm, const texture2_rotation_low orient, const tmap_drawer_type tmap_drawer_ptr)
 {
 	_g3_draw_tmap(canvas, pointlist, uvl_list.data(), light_rgb.data(), bmbot, tmap_drawer_ptr);//draw the bottom texture first.. could be optimized with multitexturing..
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 	/* Descent Quest: an overlay drawn as a light (render.cpp: the keyed
 	 * doors' coloured lights): at full light, glowing this strongly (the
 	 * bottom texture keeps the wall's own strength). */
@@ -1281,7 +1285,7 @@ void _g3_draw_tmap_2(grs_canvas &canvas, const std::span<g3_draw_tmap_point *con
 			: (1.0 - static_cast<float>(canvas.cv_fade_level) / (static_cast<float>(GR_FADE_LEVELS) - 1.0));
 		auto &&color_range = unchecked_partial_range(color_array.nested, pointlist.size());
 		if (bm.get_flag_mask(BM_FLAG_NO_LIGHTING)
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 			|| descentquest_lit
 #endif
 			)
@@ -1706,7 +1710,8 @@ void ogl_init_pixel_buffers(unsigned w, unsigned h)
 	w = std::bit_ceil(w);	// convert to OpenGL texture size
 	h = std::bit_ceil(h);
 
-	texbuf = std::make_unique<GLubyte[]>(max(w, 1024u)*max(h, 256u)*4);	// must also fit big font texture
+	texbuf_capacity = max(w,1024u)*max(h,256u)*4;
+    texbuf = std::make_unique<GLubyte[]>(texbuf_capacity);	// must also fit big font texture
 }
 
 void ogl_close_pixel_buffers(void)
@@ -1716,10 +1721,6 @@ void ogl_close_pixel_buffers(void)
 
 static void ogl_filltexbuf(const palette_array_t &pal, const uint8_t *const data, GLubyte *texp, const unsigned truewidth, const unsigned width, const unsigned height, const int dxo, const int dyo, const unsigned twidth, const unsigned theight, const int type, const int bm_flags, const int data_format)
 {
-	if ((width > max(static_cast<unsigned>(grd_curscreen->get_screen_width()), 1024u)) ||
-		(height > max(static_cast<unsigned>(grd_curscreen->get_screen_height()), 256u)))
-		Error("Texture is too big: %ix%i", width, height);
-
 	for (unsigned y=0;y<theight;y++)
 	{
 		int i=dxo+truewidth*(y+dyo);
@@ -1915,7 +1916,14 @@ static int ogl_loadtexture(const palette_array_t &pal, const uint8_t *data, cons
 	tex.u = static_cast<float>(static_cast<double>(tex.w) / static_cast<double>(tex.tw));
 	tex.v = static_cast<float>(static_cast<double>(tex.h) / static_cast<double>(tex.th));
 
-	auto *bufP = texbuf.get();
+	// An HD briefing can be larger than the current desktop viewport.
+    const size_t required = size_t{tex.tw} * tex.th * 4;
+    if (required > texbuf_capacity)
+    {
+        texbuf=std::make_unique<GLubyte[]>(required);
+        texbuf_capacity=required;
+    }
+    auto *bufP = texbuf.get();
 	const uint8_t *outP = texbuf.get();
 	{
 		if (bm_flags >= 0)
@@ -2116,14 +2124,14 @@ static int ogl_loadtexture(const palette_array_t &pal, const uint8_t *data, cons
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, gl_mag_filter_int);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, gl_min_filter_int);
 	if (texanis && ogl_maxanisotropy > 1.0f)
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 		/* Descent Quest: at most as many samples as dxx-reality.ini says. */
 		glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MAX_ANISOTROPY_EXT, std::min(ogl_maxanisotropy, static_cast<GLfloat>(dqvr_settings()->anisotropic_filtering)));
 #else
 		glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MAX_ANISOTROPY_EXT, ogl_maxanisotropy);
 #endif
 
-#if DXX_USE_OGLES // in OpenGL ES 1.1 the mipmaps are automatically generated by a parameter
+#if DXX_USE_OGLES || defined(DXX_DESKTOP_FX) // in OpenGL ES 1.1 the mipmaps are automatically generated by a parameter
 	glTexParameteri (GL_TEXTURE_2D, GL_GENERATE_MIPMAP, buildmipmap ? GL_TRUE : GL_FALSE);
 #else
 	if (buildmipmap)
@@ -2265,13 +2273,13 @@ void ogl_ubitmapm_cs(grs_canvas &canvas, const int entry_x, const int entry_y, c
 	const GLfloat yf = 1.0 - (effective_dh + adjusted_canvas_y) / (static_cast<double>(last_height));
 
 	OGL_ENABLE(TEXTURE_2D);
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 	/* Descent Quest: a picture blitted flat; loaded for the menus' panel,
 	 * it is enlarged (dqgl, dqart.h). */
 	dqvr_set_flat_art(DQVR_FLAT_PICTURE);
 #endif
 	const auto gltexture{ogl_bindbmtex(bm, 0)};
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 	dqvr_set_flat_art(DQVR_FLAT_NONE);
 #endif
 	if (!gltexture) [[unlikely]]
@@ -2306,7 +2314,7 @@ void ogl_ubitmapm_cs(grs_canvas &canvas, const int entry_x, const int entry_y, c
 		xf, yf,
 		xo, yf,
 	}};
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 	if (DescentQuest_mirror_blit)
 		std::swap(u1, u2);
 #endif

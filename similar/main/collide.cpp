@@ -42,6 +42,9 @@ COPYRIGHT 1993-1999 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 #include "key.h"
 #include "gameseg.h"
 #include "object.h"
+#include "cockpit_feed.h"
+#include "weapon_smoke.h"
+#include "remaster.h"
 #include "physics.h"
 #include "wall.h"
 #include "vclip.h"
@@ -173,6 +176,55 @@ static void collide_robot_and_controlcen(const d_robot_info_array &, object_base
 
 //	-------------------------------------------------------------------------------------------------------------
 //	The only reason this routine is called (as of 10/12/94) is so Brain guys can open doors.
+namespace dsx {
+g3s_lrgb bolt_color(const object_base &weapon);
+namespace {
+imobjptridx_t weapon_hit(const object &weapon,const vmsegptridx_t seg,const vms_vector &pos,fix size,vclip_index clip)
+{
+    const auto id=get_weapon_id(weapon);
+    const bool smart=id==weapon_id_type::PLAYER_SMART_HOMING_ID || id==weapon_id_type::ROBOT_SMART_HOMING_ID;
+    if((smart || id==weapon_id_type::FUSION_ID) && remaster::get(remaster::particles) &&
+        PlayerCfg.CockpitMode[1]==cockpit_mode_t::full_cockpit && !Rear_view && Viewer==ConsoleObject){
+        // Smart children already burst once on removal, including expiry.
+        if(!smart){
+            const float center[]={f2fl(pos.x),f2fl(pos.y),f2fl(pos.z)};
+            const float charge=remaster::fusion_charge(f2fl(weapon.ctype.laser_info.multiplier));
+            desktop_blast(center,static_cast<int>(weapon.segnum),.235f+.195f*charge,false,true);
+        }
+        return object_none;
+    }
+    static constexpr energy_impact green{{.012f,1.f,.095f},true};
+    static constexpr energy_impact blue{{.035f,.31f,1.f},false};
+    const auto impact=id==weapon_id_type::PLASMA_ID ? &green :
+        id==weapon_id_type::SPREADFIRE_ID ? &blue : nullptr;
+    if(impact){
+        const auto &laser=Weapon_info[weapon_id_type::LASER_ID_L1];
+        if(Vclip.valid_index(laser.wall_hit_vclip))clip=laser.wall_hit_vclip;
+        size=std::min(size,laser.impact_size*(impact==&green?4:3)/5);
+    }
+    const auto hit=object_create_explosion_without_damage(Vclip,seg,pos,size,clip,impact);
+    if(hit!=object_none && (impact || id<=weapon_id_type::LASER_ID_L4)){
+        const auto sig=static_cast<unsigned>(hit->signature);
+        static_assert(MAX_OBJECTS<=std::size(remaster::laser_hits));
+        auto &entry=remaster::laser_hits[static_cast<unsigned>(hit.get_unchecked_index())];
+        entry={std::addressof(*hit),sig,{}};
+        if(impact){
+            std::copy_n(impact->color,3,entry.color);
+            entry.color[3]=1.f;
+        }
+        else{
+            const auto color=bolt_color(weapon);
+            const float peak=std::max({1,color.r,color.g,color.b});
+            entry.color[0]=color.r/peak;
+            entry.color[1]=color.g/peak;
+            entry.color[2]=color.b/peak;
+        }
+    }
+    return hit;
+}
+}
+}
+
 namespace dsx {
 namespace {
 static void collide_robot_and_wall(fvcwallptr &vcwallptr, object &robot, const vmsegptridx_t hitseg, const sidenum_t hitwall, const vms_vector &)
@@ -994,7 +1046,7 @@ static window_event_result collide_weapon_and_wall(
 					explode_badass_weapon(Robot_info, weapon, hitpt);
 #endif
 				else
-					object_create_explosion_without_damage(Vclip, vmsegptridx(weapon->segnum), weapon->pos, Weapon_info[get_weapon_id(weapon)].impact_size, wall_hit_vclip);
+					weapon_hit(*weapon, vmsegptridx(weapon->segnum), weapon->pos, Weapon_info[get_weapon_id(weapon)].impact_size, wall_hit_vclip);
 			}
 		}
 	}
@@ -1361,7 +1413,7 @@ static void collide_weapon_and_controlcen(const d_robot_info_array &Robot_info, 
 #endif
 		}
 		else
-			object_create_explosion_without_damage(Vclip, vmsegptridx(controlcen->segnum), collision_point, explosion_size, vclip_index::small_explosion);
+			weapon_hit(*weapon, vmsegptridx(controlcen->segnum), collision_point, explosion_size, vclip_index::small_explosion);
 
 		digi_link_sound_to_pos(sound_effect::SOUND_CONTROL_CENTER_HIT, vmsegptridx(controlcen->segnum), sidenum_t::WLEFT, collision_point, 0, F1_0);
 
@@ -1371,19 +1423,19 @@ static void collide_weapon_and_controlcen(const d_robot_info_array &Robot_info, 
 
 		maybe_kill_weapon(weapon,controlcen);
 	} else {	//	If robot weapon hits control center, blow it up, make it go away, but do no damage to control center.
-		object_create_explosion_without_damage(Vclip, vmsegptridx(controlcen->segnum), collision_point, explosion_size, vclip_index::small_explosion);
+		weapon_hit(*weapon, vmsegptridx(controlcen->segnum), collision_point, explosion_size, vclip_index::small_explosion);
 		maybe_kill_weapon(weapon,controlcen);
 	}
 }
 
-static void collide_weapon_and_clutter(const d_robot_info_array &Robot_info, object_base &weapon, const vmobjptridx_t clutter, const vms_vector &collision_point)
+static void collide_weapon_and_clutter(const d_robot_info_array &Robot_info, object &weapon, const vmobjptridx_t clutter, const vms_vector &collision_point)
 {
 	if ( clutter->shields >= 0 )
 		clutter->shields -= weapon.shields;
 
 	digi_link_sound_to_pos(sound_effect::SOUND_LASER_HIT_CLUTTER, vmsegptridx(weapon.segnum), sidenum_t::WLEFT, collision_point, 0, F1_0);
 
-	object_create_explosion_without_damage(Vclip, vmsegptridx(clutter->segnum), collision_point, ((clutter->size / 3) * 3) / 4, vclip_index::small_explosion);
+	weapon_hit(weapon, vmsegptridx(clutter->segnum), collision_point, ((clutter->size / 3) * 3) / 4, vclip_index::small_explosion);
 
 	if ( (clutter->shields < 0) && !(clutter->flags&(OF_EXPLODING|OF_DESTROYED)))
 		explode_object(LevelUniqueObjectState, Robot_info, LevelSharedSegmentState, LevelUniqueSegmentState, clutter, STANDARD_EXPL_DELAY);
@@ -1794,7 +1846,7 @@ static void collide_robot_and_weapon(const d_robot_info_array &Robot_info, const
 #endif
 			)
 		{
-			const auto &&expl_obj = object_create_explosion_without_damage(Vclip, vmsegptridx(weapon->segnum), collision_point, explosion_size_and_vclip.first, explosion_size_and_vclip.second);
+			const auto &&expl_obj = weapon_hit(*weapon, vmsegptridx(weapon->segnum), collision_point, explosion_size_and_vclip.first, explosion_size_and_vclip.second);
 
 		if (expl_obj != object_none)
 				obj_attach(Objects, robot, expl_obj);
@@ -2209,6 +2261,7 @@ void apply_damage_to_player(object &playerobj, const icobjptridx_t killer, const
 			return;
 		}
 		const auto shields = (playerobj.shields -= damage);
+        if(damage>0)cockpit_feed::damage=std::max(cockpit_feed::damage,std::min(1.f,.23f+f2fl(damage)*.041f));
 
 		if (shields < 0)
 		{
@@ -2268,11 +2321,13 @@ static void collide_player_and_weapon(const d_robot_info_array &Robot_info, cons
 	const auto &&player_segp = vmsegptridx(playerobj->segnum);
 	if (get_player_id(playerobj) == Player_num)
 	{
+        if(!Weapon_info[get_weapon_id(weapon)].damage_radius)
+            cockpit_feed::hit(.19f);
 		auto &player_info = playerobj->ctype.player_info;
 		multi_digi_link_sound_to_pos(+(player_info.powerup_flags & player_flag::invulnerable) ? sound_effect::SOUND_WEAPON_HIT_DOOR : sound_effect::SOUND_PLAYER_GOT_HIT, player_segp, sidenum_t::WLEFT, collision_point, 0, F1_0);
 	}
 
-	object_create_explosion_without_damage(Vclip, player_segp, collision_point, i2f(10) / 2, vclip_index::player_hit);
+	weapon_hit(*weapon, player_segp, collision_point, i2f(10) / 2, vclip_index::player_hit);
 	if ( Weapon_info[get_weapon_id(weapon)].damage_radius )
 	{
 		const auto obj2weapon{vm_vec_build_sub(collision_point, playerobj->pos)};

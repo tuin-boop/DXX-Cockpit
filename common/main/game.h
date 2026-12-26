@@ -414,6 +414,7 @@ struct game_cheats : prohibit_void_ptr<>
 	int8_t wowie;
 	int8_t allkeys;
 	int8_t invul;
+	bool console_god;
 	int8_t shields;
 	int8_t killreactor;
 	int8_t exitpath;

@@ -30,6 +30,7 @@ COPYRIGHT 1993-1999 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 #include "pstypes.h"
 #include "console.h"
 #include "inferno.h"
+#include "pyro.h"
 #include "dxxerror.h"
 #include "gr.h"
 #include "palette.h"
@@ -56,6 +57,7 @@ COPYRIGHT 1993-1999 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 #include "gameseq.h"
 #include "args.h"
 #include "object.h"
+#include "cockpit_feed.h"
 
 #include "compiler-range_for.h"
 #include "d_levelstate.h"
@@ -63,6 +65,15 @@ COPYRIGHT 1993-1999 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 
 #if DXX_USE_OGL
 #include "ogl_init.h"
+#include <fstream>
+#include <vector>
+#include "remaster.h"
+#include "gameseg.h"
+#include "piggy.h"
+#include "polyobj.h"
+#include "weapon.h"
+#include "pyro.inc"
+#include "lighting.h"
 
 #if defined(DXX_DESCENTQUEST)
 /* Descent Quest: VR eye rendering (see quest/engine/dqvr). */
@@ -794,10 +805,6 @@ static void show_one_extra_view(grs_canvas &canvas, const gauge_inset_window_vie
 uint8_t BigWindowSwitch;
 #endif
 
-//render a frame for the game
-#if defined(DXX_DESCENTQUEST)
-namespace {
-
 /* Descent Quest: how lit a side of a segment is (the light at its corners,
  * at most full) or, where the side is open, how lit the segment beyond it is
  * (its walls on average): for the cockpit, which way the light comes from.
@@ -827,8 +834,14 @@ static fix descentquest_side_light(const cscusegment seg, const sidenum_t sidenu
 			++corners;
 		}
 	}
-	return corners ? static_cast<fix>(total / static_cast<fix>(corners)) : F1_0 / 2;
+	return corners ? total / static_cast<fix>(corners) : F1_0 / 2;
 }
+
+//render a frame for the game
+#if defined(DXX_DESCENTQUEST)
+namespace {
+
+
 
 /* Descent Quest: once per frame, tell dqvr what the gunsight shows, and give
  * a jolt in both hands when the ship is hit.
@@ -865,7 +878,7 @@ static void descentquest_feedback()
 	 * skin be there as usual when that is toggled on (and stay on as long as
 	 * it's enabled)"): with it too. game.cpp keeps its time at 10 s or more
 	 * left, so it never blinks. */
-	dqvr_set_invulnerable(alive && +(player_info.powerup_flags & player_flag::invulnerable) && !player_info.FakingInvul,
+	dqvr_set_invulnerable(alive && !cheats.console_god && +(player_info.powerup_flags & player_flag::invulnerable) && !player_info.FakingInvul,
 		static_cast<float>(player_info.invulnerable_time + INVULNERABLE_TIME_MAX - GameTime64) / F1_0,
 		static_cast<double>(GameTime64) / F1_0);
 
@@ -948,9 +961,62 @@ static void descentquest_feedback()
 }
 #endif
 
+#include "cockpit_monitors.inc"
+
 void game_render_frame_mono(const d_robot_info_array &Robot_info, const control_info &Controls)
 {
 	int no_draw_hud{0};
+    const auto &ship=*LevelUniqueObjectState.Objects.vcptr(get_local_player().objnum);
+    const auto &pi=ship.ctype.player_info;
+    remaster::powers(+(pi.powerup_flags & player_flag::cloaked),
+        !cheats.console_god && +(pi.powerup_flags & player_flag::invulnerable) && !pi.FakingInvul,
+        static_cast<float>(pi.invulnerable_time+INVULNERABLE_TIME_MAX-GameTime64)/F1_0,
+        static_cast<double>(GameTime64)/F1_0);
+    const bool cockpit3d = PlayerCfg.CockpitMode[1] == cockpit_mode_t::full_cockpit && !Rear_view && Viewer == ConsoleObject;
+    const auto &o=ship.orient;
+    const float axes[]={f2fl(o.rvec.x),f2fl(o.rvec.y),f2fl(o.rvec.z),
+        f2fl(o.uvec.x),f2fl(o.uvec.y),f2fl(o.uvec.z),
+        f2fl(o.fvec.x),f2fl(o.fvec.y),f2fl(o.fvec.z)};
+    const auto &velocity=ship.mtype.phys_info.velocity;
+    pyro::cabin.update_motion(f2fl(ship.mtype.phys_info.rotvel.y),
+        static_cast<double>(GameTime64)/F1_0,
+        cockpit3d && Player_dead_state==player_dead_state::no && Endlevel_sequence==endlevel_sequence::off,
+        {{f2fl(velocity.x),f2fl(velocity.y),f2fl(velocity.z)}},axes);
+    cockpit_feed::lock_lamp=pi.homing_object_dist>=0 && (GameTime64&0x4000)?1.f:0.f;
+    const bool show_radar=monitor_visible(pi.Primary_weapon.get_active(),
+        cockpit3d && cockpit_feed::radar && !(Game_mode&GM_MULTI) &&
+        Endlevel_sequence==endlevel_sequence::off && Player_dead_state==player_dead_state::no);
+    const bool show_photo=monitor_visible(pi.Secondary_weapon.get_active(),
+        cockpit3d && cockpit_feed::right==cockpit_feed::RightDisplay::photo &&
+        Endlevel_sequence==endlevel_sequence::off && Player_dead_state==player_dead_state::no);
+    const bool orbit=cockpit3d && pyro::orbit && Player_dead_state==player_dead_state::no &&
+        Endlevel_sequence==endlevel_sequence::off && !+(Game_mode & GM_MULTI);
+    pyro::update_zoom(f2fl(FrameTime),cockpit3d && !orbit && Endlevel_sequence==endlevel_sequence::off);
+    if(!cockpit3d || orbit)pyro::play_media(false,0);
+    if(orbit){
+        pyro::external_view=pyro::drawing=true;
+        no_draw_hud=1;
+    }
+    else if (cockpit3d)
+    {
+        gr_set_default_canvas();
+        glClear(GL_COLOR_BUFFER_BIT);
+        update_cockpits(*grd_curcanv);
+        render_gauges(*grd_curcanv, Newdemo_state == ND_STATE_PLAYBACK ? Newdemo_game_mode : Game_mode);
+        glPushAttrib(GL_TEXTURE_BIT);
+        if (!pyro::cabin.load()) Error("Cannot load pyro.bin from game directory");
+        glPopAttrib();
+        pyro::play_media(pyro::cabin.media && cockpit_feed::right==cockpit_feed::RightDisplay::photo &&
+            Endlevel_sequence==endlevel_sequence::off && Player_dead_state==player_dead_state::no,CGameCfg.MusicVolume);
+        if(!cockpit_feed::photo_available && cockpit_feed::right==cockpit_feed::RightDisplay::photo)
+            cockpit_feed::right=cockpit_feed::RightDisplay::weapons;
+        if(Endlevel_sequence==endlevel_sequence::off && Player_dead_state==player_dead_state::no){
+            draw_aux_camera(*grd_curcanv,ship,show_photo);
+            if(show_radar)draw_threat_scope(ship,axes);
+        }
+        pyro::cabin.capture(SWIDTH,SHEIGHT);
+        pyro::drawing=true;
+    }
 
 	gr_set_current_canvas(Screen_3d_window);
 	{
@@ -1089,13 +1155,64 @@ void game_render_frame_mono(const d_robot_info_array &Robot_info, const control_
 #endif
 	gr_set_default_canvas();
 	{
-	auto &canvas = *grd_curcanv;
-	update_cockpits(canvas);
+	if (cockpit3d)
+    {
+        pyro::drawing=pyro::external_view=false;
+        if(!orbit){
+
+            const float aspect=f2fl(grd_curscreen->sc_aspect)*SHEIGHT/SWIDTH;
+            const auto light=compute_object_light(LevelUniqueLightState,LevelUniqueObjectState.Objects.vcptridx(get_local_player().objnum));
+            const cscusegment seg=vcsegptr(ship.segnum);
+            auto &verts=LevelSharedSegmentState.get_vertex_state().get_vertices().vcptr;
+            float sums[6]{},weights[6]{},mean=0,cube[18];
+            for(const auto side:MAX_SIDES_PER_SEGMENT){
+                vms_vector dir;
+                const auto centre=compute_center_point_on_side(verts,seg.s,side);
+                const float lum=f2fl(descentquest_side_light(seg,side));
+                mean+=lum/6;
+                if(vm_vec_normalized_dir(dir,centre,ship.pos)<=0)continue;
+                for(int j=0;j<3;++j){
+                    const auto a=axes+j*3;
+                    const float d=a[0]*f2fl(dir.x)+a[1]*f2fl(dir.y)+a[2]*f2fl(dir.z);
+                    const int face=2*j+(d<0);
+                    sums[face]+=lum*d*d;weights[face]+=d*d;
+                }
+            }
+            const float sky[]={.85f,.85f,1.2f,.55f,1,.75f};
+            for(int j=0;j<6;++j){
+                const float l=(sums[j]+.05f)/(weights[j]*mean+.05f);
+                std::fill_n(cube+j*3,3,.4f*sky[j]+.52f*std::min(2.f,l));
+            }
+            remaster::cabin_basis(axes,cube);
+            auto &Polygon_models = LevelSharedPolygonModelState.Polygon_models;
+    			const auto &pm = Polygon_models[Player_ship->model_num.dsx];
+    			std::array<unsigned, MAX_POLYOBJ_TEXTURES> names{};
+    			const unsigned n = std::min<unsigned>(pm.n_textures, names.size());
+    			for (unsigned i = 0; i < n; ++i)
+    			{
+    				const auto index = ObjBitmaps[ObjBitmapPtrs[pm.first_texture + i]];
+    				PIGGY_PAGE_IN(index);
+    				auto &bm = GameBitmaps[index];
+    				ogl_loadbmtexture_f(bm, CGameCfg.TexFilt, CGameCfg.TexAnisotropy, 0);
+    				const grs_bitmap *loaded = &bm;
+    				while (loaded->bm_parent)
+    					loaded = loaded->bm_parent;
+    				names[i] = loaded->gltexture ? loaded->gltexture->handle : 0;
+    			}
+
+            pyro::cabin.draw(std::min(1.f,aspect),std::min(1.f,1.f/aspect),{{f2fl(light.r),f2fl(light.g),f2fl(light.b)}},names.data());
+        }
+    }
+    else
+    {
+    auto &canvas = *grd_curcanv;
+    update_cockpits(canvas);
 
 	if (PlayerCfg.CockpitMode[1] == cockpit_mode_t::full_cockpit || PlayerCfg.CockpitMode[1] == cockpit_mode_t::status_bar)
 		render_gauges(canvas, Newdemo_state == ND_STATE_PLAYBACK ? Newdemo_game_mode : Game_mode);
 	}
 
+    }
 	if (!no_draw_hud) {
 #if DXX_USE_STEREOSCOPIC_RENDER
 		if (VR_stereo != StereoFormat::None)
@@ -1277,3 +1394,4 @@ void show_boxed_message(grs_canvas &canvas, const char *msg)
 	descentquest_note_loading();
 #endif
 }
+

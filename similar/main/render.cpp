@@ -1,3 +1,4 @@
+#define DXX_DESKTOP_FX 1
 /*
  * Portions of this file are copyright Rebirth contributors and licensed as
  * described in COPYING.txt.
@@ -34,6 +35,11 @@ COPYRIGHT 1993-1999 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 #include <ranges>
 #include "render_state.h"
 #include "inferno.h"
+#include "pyro.h"
+#include "fvi.h"
+#include "remaster.h"
+#include "rle.h"
+#include "palette.h"
 #include "segment.h"
 #include "dxxerror.h"
 #include "bm.h"
@@ -55,7 +61,7 @@ COPYRIGHT 1993-1999 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 #include "piggy.h"
 #include "timer.h"
 #include "effects.h"
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 #include "fuelcen.h"	/* Descent Quest (build 102): the robot makers (descentquest_maker_effect) */
 #endif
 #include "playsave.h"
@@ -79,7 +85,7 @@ COPYRIGHT 1993-1999 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 #endif
 #include <utility>
 
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 /* Descent Quest: VR eye rendering (see quest/engine/dqvr). */
 #include "dqvr.h"
 #include "gameseq.h"	/* Current_level_num: particles are cleared on a new level */
@@ -97,7 +103,7 @@ int DescentQuest_vr_eye = -1;
 float DescentQuest_lit_overlay;
 namespace dsx {
 /* lighting.cpp: hands this eye's dynamic lights to dqvr. */
-void descentquest_set_pixel_lights(const d_robot_info_array &Robot_info);
+void descentquest_set_pixel_lights([[maybe_unused]] const d_robot_info_array &Robot_info);
 /* powerup.cpp, ogl.cpp: animation frames in between (dqvr.h). */
 void descentquest_powerup_next_frame(const vclip &vc, const vclip_info &vci, bool backwards);
 void descentquest_next_frame(bitmap_index current, bitmap_index next, float progress, int motion);
@@ -649,8 +655,8 @@ void descentquest_set_edges(const shared_segment &segp, const sidenum_t sidenum,
 		return;
 	auto &vcvertptr = LevelSharedSegmentState.get_vertex_state().get_vertices().vcptr;
 	auto &vcsegptr = LevelSharedSegmentState.get_segments().vcptr;
-	const auto &view = dcx::Unscaled_matrix;
-	const auto &eye = dcx::View_position;
+	const auto &view = ::dcx::Unscaled_matrix;
+	const auto &eye = ::dcx::View_position;
 	const auto eye_space = [&](const vertnum_t v, std::array<float, 3> &o) {
 		const auto &p = *vcvertptr(v);
 		const float rx = f2fl(p.x - eye.x), ry = f2fl(p.y - eye.y), rz = f2fl(p.z - eye.z);
@@ -1228,6 +1234,48 @@ static constexpr int is_alphablend_eclip(const effect_index eclip_num)
 //	they are used for our hideously hacked in headlight system.
 //	vp is a pointer to vertex ids.
 //	tmap1, tmap2 are texture map ids.  tmap2 is the pasty one.
+// Cache the bright ink on light panels and animated door textures.
+// Texture coordinates locate the actual fixture, including rotated overlays.
+struct fixture {
+    float x=.5f,y=.5f,rgb[3]={.77f,.85f,1.f};
+    bool bright=false;
+};
+static fixture panel_light(const grs_bitmap &bitmap, unsigned strip=0)
+{
+    static std::unordered_map<const grs_bitmap *,fixture> panels[3];
+    auto &cache=panels[strip];
+    if(const auto i=cache.find(&bitmap);i!=cache.end())return i->second;
+    auto &out=cache[&bitmap];
+    if(bitmap.bm_w!=64 || bitmap.bm_h!=64)return out;
+    std::array<uint8_t,4096> decoded{};
+    const uint8_t *pixels=bitmap.get_bitmap_data();
+    if(!pixels)return out;
+    if(bitmap.get_flag_mask(BM_FLAG_RLE)){
+        if(!bm_rle_expand{bitmap}.loop(64,bm_rle_expand_range{decoded}))return out;
+        pixels=decoded.data();
+    }else if(bitmap.bm_rowsize!=64)return out;
+    float sum=0,x=0,y=0,r=0,g=0,b=0;
+    for(int k=0;k<4096;++k){
+        const auto index=pixels[k];
+        if(index>=254)continue;
+        const auto &c=gr_palette[index];
+        const float peak=std::max({c.r,c.g,c.b});
+        // Door strips can be much more saturated than the bright metal between them.
+        if(strip && ((k%64<32?1u:2u)!=strip || peak-std::min({c.r,c.g,c.b})<20))continue;
+        if(peak<38)continue;
+        const float w=(peak-37)*(peak-37);
+        sum+=w;x+=w*((k%64)+.5f);y+=w*((k/64)+.5f);
+        r+=c.r*w;g+=c.g*w;b+=c.b*w;
+    }
+    if(sum>0){
+        out.x=x/(64*sum);out.y=y/(64*sum);
+        const float mx=std::max({r,g,b});
+        out.rgb[0]=.08f+.92f*r/mx;out.rgb[1]=.08f+.92f*g/mx;out.rgb[2]=.08f+.92f*b/mx;
+        out.bright=strip ? sum>500 : sum>6000 && mx>sum*50;
+    }
+    return out;
+}
+
 static void render_face(grs_canvas &canvas, const shared_segment &segp, const sidenum_t sidenum, const unsigned nv, const std::array<vertnum_t, 4> &vp, const texture1_value tmap1, const texture2_value tmap2, std::array<g3s_uvl, 4> uvl_copy, const wall_is_doorway_result wid_flags)
 {
 	auto &LevelUniqueControlCenterState = LevelUniqueObjectState.ControlCenterState;
@@ -1322,7 +1370,7 @@ static void render_face(grs_canvas &canvas, const shared_segment &segp, const si
 	const auto control_center_destroyed = LevelUniqueControlCenterState.Control_center_destroyed;
 	const auto need_flashing_lights = (control_center_destroyed | Seismic_tremor_magnitude);	//make lights flash
 	auto &Dynamic_light = LevelUniqueLightState.Dynamic_light;
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 	/* Descent Quest: with per-pixel lighting, the dynamic light is left out
 	 * of the corners; dqgl adds it per pixel. */
 	const bool descentquest_pixel{descentquest_pixel_lighting()};
@@ -1331,7 +1379,7 @@ static void render_face(grs_canvas &canvas, const shared_segment &segp, const si
 	//set light values for each vertex & build pointlist
 	for (auto &&[dli, uvli, vpi] : zip(std::span(dyn_light).first(nv), uvl_copy, vp))
 	{
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 		const g3s_lrgb &Dlvpi = descentquest_pixel ? descentquest_no_light : Dynamic_light[vpi];
 #else
 		auto &Dlvpi = Dynamic_light[vpi];
@@ -1383,7 +1431,7 @@ static void render_face(grs_canvas &canvas, const shared_segment &segp, const si
 		}
 	}
 
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 	/* Descent Quest: mark walls that give off light, for the glow in VR:
 	 * textures that cast light by how much (light panels and screens
 	 * fully), lava a little less (it covers large areas), and some
@@ -1460,6 +1508,71 @@ static void render_face(grs_canvas &canvas, const shared_segment &segp, const si
 		dqvr_set_emissive(emissive);
 		if (DescentQuest_vr_eye >= 0)
 		{
+            if(pyro::drawing && !lava && Endlevel_sequence==endlevel_sequence::off){
+                const auto wallnum=segp.sides[sidenum].wall_num;
+                const auto *wall=wallnum==wall_none?nullptr:std::addressof(*LevelUniqueWallSubsystemState.Walls.vcptr(wallnum));
+                const bool door=wall && wall->type==WALL_DOOR;
+                auto keyed=descentquest_coloured_light(get_texture_index(tmap1));
+                if(tmap2!=texture2_value::None)
+                    if(auto k=descentquest_coloured_light(get_texture_index(tmap2)))keyed=k;
+                const auto &panel=bm2?*bm2:*bm;
+                const auto emit_panel=[&](fixture fixture){
+                    if(bm2)
+                        for(unsigned turn=0;turn<static_cast<unsigned>(get_texture_rotation_low(tmap2));++turn){
+                            const auto x=fixture.x;fixture.x=fixture.y;fixture.y=1-x;
+                        }
+                    float gain=emissive;
+                    if(keyed){
+                        const auto &c=*keyed;
+                        const float mx=std::max({c[0],c[1],c[2]});
+                        for(unsigned k=0;k<3;++k)fixture.rgb[k]=c[k]/mx;
+                        gain=1.55f*dqvr_settings()->door_lights;
+                    }else if(door){
+                        gain=(wall->state==wall_state::waiting || wall->state==wall_state::open)?0.f:(fixture.bright?1.05f:.40f)*dqvr_settings()->door_lights;
+                    }else if(fixture.bright && (bm2 || std::min({fixture.rgb[0],fixture.rgb[1],fixture.rgb[2]})<.45f))gain=std::max(.63f,gain);
+                    if(gain>.04f){
+                        const auto &n=segp.sides[sidenum].normals[0];
+                        const float axis[]={f2fl(n.x),f2fl(n.y),f2fl(n.z)};
+                        const auto &verts=LevelSharedSegmentState.get_vertex_state().get_vertices().vcptr;
+                        unsigned emitted=0;
+                        for(unsigned j=1;j+1<nv && emitted<16;++j){
+                            const auto &a=uvl_copy[0],&b=uvl_copy[j],&c=uvl_copy[j+1];
+                            const float u=f2fl(a.u),v=f2fl(a.v);
+                            const float du=f2fl(b.u)-u,dv=f2fl(b.v)-v,eu=f2fl(c.u)-u,ev=f2fl(c.v)-v;
+                            const float det=du*ev-dv*eu;
+                            if(std::abs(det)<.00001f)continue;
+                            const float left=std::ceil(u+std::min({0.f,du,eu})-fixture.x)+fixture.x;
+                            const float top=std::ceil(v+std::min({0.f,dv,ev})-fixture.y)+fixture.y;
+                            const float right=std::min(left+15,u+std::max({0.f,du,eu}));
+                            const float bottom=std::min(top+15,v+std::max({0.f,dv,ev}));
+                            for(float x=left;x<=right && emitted<16;x+=1)
+                                for(float y=top;y<=bottom && emitted<16;y+=1){
+                                    const float r=((x-u)*ev-(y-v)*eu)/det;
+                                    const float t=((y-v)*du-(x-u)*dv)/det;
+                                    if(r<-.001f || t<-.001f || r+t>1.001f)continue;
+                                    auto interpolate=[&](fix vms_vector::*coord){
+                                        return (1-r-t)*f2fl((*verts(vp[0])).*coord)+r*f2fl((*verts(vp[j])).*coord)+t*f2fl((*verts(vp[j+1])).*coord);
+                                    };
+                                    const float source[]={interpolate(&vms_vector::x),interpolate(&vms_vector::y),interpolate(&vms_vector::z)};
+                                    remaster::lamp(source,axis,gain,fixture.rgb);
+                                    ++emitted;
+                                }
+                        }
+                        if(!emitted && nv==4){
+                            const auto centre=compute_center_point_on_side(verts,segp,sidenum);
+                            const float source[]={f2fl(centre.x),f2fl(centre.y),f2fl(centre.z)};
+                            remaster::lamp(source,axis,gain,fixture.rgb);
+                        }
+                    }
+                };
+                if(door){
+                    const auto left=panel_light(panel,1),right=panel_light(panel,2);
+                    if(left.bright && right.bright && right.x-left.x>.46f){
+                        emit_panel(left);
+                        emit_panel(right);
+                    }else emit_panel(panel_light(panel));
+                }else emit_panel(panel_light(panel));
+            }
 			if (lava)
 				dqvr_set_surface(DQVR_SURFACE_LAVA);
 #if DXX_BUILD_DESCENT == 1
@@ -1501,7 +1614,7 @@ static void render_face(grs_canvas &canvas, const shared_segment &segp, const si
 #endif
 	}
 #endif
-#if defined(DXX_DESCENTQUEST) && DXX_BUILD_DESCENT == 1 && DXX_USE_OGL
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX)) && DXX_BUILD_DESCENT == 1 && DXX_USE_OGL
 	/* Animation frames in between: lava and the energy centre's field, in
 	 * VR, not Descent's own look (not under an overlay: drawn in two). */
 	const bool descentquest_frames{DescentQuest_vr_eye >= 0 && !dqvr_classic() && !bm2 && descentquest_wall_next_frame(get_texture_index(tmap1))};
@@ -1518,7 +1631,7 @@ static void render_face(grs_canvas &canvas, const shared_segment &segp, const si
 		}else
 #endif
 			g3_draw_tmap(canvas, nv, pointlist, uvl_copy, dyn_light, *bm, draw_tmap);
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 #if DXX_BUILD_DESCENT == 1 && DXX_USE_OGL
 	if (descentquest_frames)
 		descentquest_no_next_frame();
@@ -2341,7 +2454,7 @@ static void build_object_lists(object_array &Objects, fvcsegptr &vcsegptr, const
 					assert(obj->type != object_type::OBJ_NONE);
 					continue;
 				}
-				if (unlikely(obj == viewer) && likely(obj->attached_obj == object_none))
+				if (!pyro::external_view && unlikely(obj == viewer) && likely(obj->attached_obj == object_none))
 					continue;
 				if (obj->flags & OF_ATTACHED)
 					continue;		//ignore this object
@@ -2450,7 +2563,7 @@ bool descentquest_eye_view(vms_vector &eye, vms_matrix &orient, const vms_matrix
 }
 #endif
 
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 /* Descent Quest: particles move once a frame, before the left eye's world
  * (which adds embers and motes as it draws; in the split look, before its
  * left half); cleared on a new level... */
@@ -2482,7 +2595,11 @@ void descentquest_particles_draw()
 		f2fl(m.uvec.x), f2fl(m.uvec.y), f2fl(m.uvec.z),
 		f2fl(m.fvec.x), f2fl(m.fvec.y), f2fl(m.fvec.z),
 	};
-	dqvr_fx_draw(eye, view, f2fl(Window_scale.x), f2fl(Window_scale.y));
+	const float scale=Endlevel_sequence==endlevel_sequence::off ? 65536.f/pyro::zoom : 1.f;
+    dqvr_fx_draw(eye,view,f2fl(Window_scale.x)*scale,f2fl(Window_scale.y)*scale);
+    if(pyro::drawing && Endlevel_sequence==endlevel_sequence::off)
+        remaster::scatter(eye,view,f2fl(Window_scale.x)*scale,f2fl(Window_scale.y)*scale,
+            static_cast<float>(static_cast<double>(GameTime64)/F1_0));
 }
 #endif
 
@@ -2581,6 +2698,20 @@ void render_frame(grs_canvas &canvas, fix eye_offset, window_rendered_data &wind
 		Viewer_eye = Viewer->pos;
 	#endif
 
+    auto orbit_basis=Viewer->orient;
+    if(pyro::external_view){
+        orbit_basis=vm_matrix_x_matrix(Viewer->orient,vm_angles_2_matrix(vms_angvec{
+            static_cast<fixang>(pyro::orbit_pitch),0,static_cast<fixang>(pyro::orbit_yaw)}));
+        // Sweep from the ship to the eye so closed doors and walls stop the camera.
+        const auto target=vm_vec_scale_add(Viewer->pos,orbit_basis.fvec,-Viewer->size*5);
+        fvi_info hit;
+        const auto result=find_vector_intersection(fvi_query{
+            Viewer->pos,target,fvi_query::unused_ignore_obj_list,fvi_query::unused_LevelUniqueObjectState,
+            fvi_query::unused_Robot_info,0,object_none},Viewer->segnum,F1_0/3,hit);
+        if(result==fvi_hit_type::None)Viewer_eye=target;
+        else if(result==fvi_hit_type::Wall)
+            Viewer_eye=vm_vec_scale_add(Viewer->pos,orbit_basis.fvec,-std::max(0,vm_vec_dist(Viewer->pos,hit.hit_pnt)-F1_0/3));
+    }
 	const auto &&viewer_segp = Segments.vmptridx(Viewer->segnum);
 	auto start_seg_num{find_point_seg(LevelSharedSegmentState, LevelUniqueSegmentState, Viewer_eye, viewer_segp DXX_lighting_hack_pass_parameter)};
 
@@ -2591,13 +2722,16 @@ void render_frame(grs_canvas &canvas, fix eye_offset, window_rendered_data &wind
 #if defined(DXX_DESCENTQUEST)
 		descentquest_eye >= 0 ? descentquest_orient :
 #endif
-		(Rear_view && Viewer == ConsoleObject)
-		? vm_matrix_x_matrix(Viewer->orient, vm_angles_2_matrix(vms_angvec{0, 0, INT16_MAX}))
+		pyro::external_view ? orbit_basis :
+        pyro::drawing ? vm_matrix_x_matrix(Viewer->orient, vm_angles_2_matrix(vms_angvec{static_cast<fixang>(pyro::pitch),0,static_cast<fixang>(pyro::yaw)})) :
+        (Rear_view && Viewer == ConsoleObject)
+        ? vm_matrix_x_matrix(Viewer->orient, vm_angles_2_matrix(vms_angvec{0, 0, INT16_MAX}))
 		: Viewer->orient, /* Render_zoom = */ {
 #if defined(DXX_DESCENTQUEST)
 		descentquest_eye >= 0 ? f1_0 :
 #endif
-		+(Game_mode & GM_MULTI) && !(Game_mode & GM_MULTI_COOP)
+		pyro::drawing ? pyro::zoom :
+        +(Game_mode & GM_MULTI) && !(Game_mode & GM_MULTI_COOP)
 			/* In competitive multiplayer, ignore command line adjustment, for fairness.
 			 * In all other game modes, allow the adjustment.
 			 */
@@ -2617,12 +2751,29 @@ void render_frame(grs_canvas &canvas, fix eye_offset, window_rendered_data &wind
 		gr_clear_canvas(canvas, Clear_window_color);
 	}
 
-#if defined(DXX_DESCENTQUEST)
-	descentquest_particles_step();
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
+    if (pyro::drawing) {
+        DescentQuest_vr_eye=0;
+        // The beam stays on the ship axis even as the pilot looks around.
+        const auto &m=::dcx::Unscaled_matrix;
+        const auto &f=Viewer->orient.fvec;
+        remaster::ship_forward[0]=f2fl(vm_vec_build_dot(f,m.rvec));
+        remaster::ship_forward[1]=f2fl(vm_vec_build_dot(f,m.uvec));
+        remaster::ship_forward[2]=f2fl(vm_vec_build_dot(f,m.fvec));
+        const float nose=pyro::external_view?f2fl(Viewer->size)*.85f:0.f;
+        for(int i=0;i<3;++i)remaster::ship_offset[i]=nose*remaster::ship_forward[i];
+        if(pyro::external_view)remaster::ship_offset[2]+=f2fl(vm_vec_dist(Viewer->pos,Viewer_eye));
+        desktop_begin(f2fl(Window_scale.x)*65536.f/pyro::zoom, f2fl(Window_scale.y)*65536.f/pyro::zoom);
+    }
+    descentquest_particles_step();
 #endif
 	render_mine(canvas, Viewer_eye, start_seg_num, eye_offset, window);
-#if defined(DXX_DESCENTQUEST)
-	descentquest_particles_draw();
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
+    descentquest_particles_draw();
+    if (pyro::drawing) {
+        desktop_end();
+        DescentQuest_vr_eye=-1;
+    }
 #endif
 
 	g3_end_frame();
@@ -2888,7 +3039,7 @@ void render_mine(grs_canvas &canvas, const vms_vector &Viewer_eye, const vcsegid
 
 	if (eye_offset<=0) // Do for left eye or zero.
 		set_dynamic_light(LevelSharedRobotInfoState.Robot_info, rstate);
-#if defined(DXX_DESCENTQUEST) && DXX_BUILD_DESCENT == 1
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX)) && DXX_BUILD_DESCENT == 1
 	/* Descent Quest: this eye's lights for per-pixel lighting. */
 	if (descentquest_pixel_lighting())
 		descentquest_set_pixel_lights(LevelSharedRobotInfoState.Robot_info);
@@ -2973,7 +3124,7 @@ void render_mine(grs_canvas &canvas, const vms_vector &Viewer_eye, const vcsegid
 	auto &Walls = LevelUniqueWallSubsystemState.Walls;
 	auto &vcwallptr = Walls.vcptr;
         // First Pass: render opaque level geometry and level geometry with alpha pixels (high Alpha-Test func)
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 	/* Descent Quest: Rebirth draws this pass far to near. The depth test
 	 * makes the order not matter to the picture, but drawn far to near each
 	 * nearer wall covers pixels already shaded, and our wall shader is dear
@@ -3045,7 +3196,7 @@ void render_mine(grs_canvas &canvas, const vms_vector &Viewer_eye, const vcsegid
 			}
 		}
 	};
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 	if (dqvr_walls_near_first())
 	{
 		range_for (const auto segnum, render_range)
@@ -3132,7 +3283,7 @@ void render_mine(grs_canvas &canvas, const vms_vector &Viewer_eye, const vcsegid
 void draw_hostage(const d_vclip_array &Vclip, grs_canvas &canvas, const d_level_unique_light_state &LevelUniqueLightState, const vmobjptridx_t obj)
 {
 	auto &vci = obj->rtype.vclip_info;
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 	/* Descent Quest: in VR (not Descent's own look), the hostage moves on
 	 * between frames as the powerups do (powerup.cpp; Descent 2 plays
 	 * odd-numbered objects' frames backwards). */
@@ -3141,7 +3292,7 @@ void draw_hostage(const d_vclip_array &Vclip, grs_canvas &canvas, const d_level_
 		descentquest_powerup_next_frame(Vclip[vci.vclip_num], vci, DXX_BUILD_DESCENT == 2 && (obj.get_unchecked_index() & 1));
 #endif
 	draw_object_tmap_rod(canvas, &LevelUniqueLightState, obj, Vclip[vci.vclip_num].frames[vci.framenum]);
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 	if (descentquest_frames)
 		descentquest_no_next_frame();
 #endif

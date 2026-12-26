@@ -13,6 +13,11 @@
  */
 
 #include <windows.h>
+#include <commdlg.h>
+#include <bit>
+#include <SDL.h>
+#include <SDL_syswm.h>
+#include "cockpit_photo.h"
 #include "window.h"
 #include "event.h"
 #include "messagebox.h"
@@ -48,3 +53,41 @@ void msgbox_error(const char *message)
 }
 
 }
+
+std::string pyro::pick_photo()
+{
+    std::wstring name(32768,L'\0');
+    SDL_SysWMinfo info{};
+    SDL_VERSION(&info.version);
+    auto *window=dcx::g_pRebirthSDLMainWindow;
+    OPENFILENAMEW dialog{};
+    dialog.lStructSize=sizeof(dialog);
+    if(SDL_GetWindowWMInfo(window,&info))dialog.hwndOwner=info.info.win.window;
+    dialog.lpstrTitle=L"Choose cockpit media";
+    dialog.lpstrFilter=L"Cockpit media\0*.png;*.mp4;*.webm;*.mp3\0Video\0*.mp4;*.webm\0Music\0*.mp3\0PNG images\0*.png\0";
+    dialog.lpstrFile=name.data();
+    dialog.nMaxFile=name.size();
+    dialog.Flags=OFN_EXPLORER|OFN_NOCHANGEDIR|OFN_FILEMUSTEXIST|OFN_PATHMUSTEXIST|OFN_HIDEREADONLY;
+    auto module=LoadLibraryExW(L"comdlg32.dll",nullptr,LOAD_LIBRARY_SEARCH_SYSTEM32);
+    if(!module)return {};
+    const auto open=std::bit_cast<decltype(&GetOpenFileNameW)>(GetProcAddress(module,"GetOpenFileNameW"));
+    const auto grab=SDL_GetWindowGrab(window),relative=SDL_GetRelativeMouseMode();
+    const int cursor=SDL_ShowCursor(SDL_QUERY);
+    SDL_SetRelativeMouseMode(SDL_FALSE);
+    SDL_SetWindowGrab(window,SDL_FALSE);
+    SDL_ShowCursor(SDL_ENABLE);
+    const bool ok=open && open(&dialog);
+    FreeLibrary(module);
+    SDL_SetWindowGrab(window,grab);
+    SDL_SetRelativeMouseMode(relative);
+    SDL_ShowCursor(cursor);
+    if(!ok)return {};
+    const int bytes=WideCharToMultiByte(CP_UTF8,0,name.c_str(),-1,nullptr,0,nullptr,nullptr);
+    if(bytes<=1)return {};
+    std::string path(bytes,0);
+    WideCharToMultiByte(CP_UTF8,0,name.c_str(),-1,path.data(),bytes,nullptr,nullptr);
+    path.pop_back();
+    return path;
+}
+
+#include "cockpit_media.inc"

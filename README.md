@@ -1,51 +1,42 @@
-# DXX-Reality
+# DXX-Cockpit
 
-**Descent, remastered for VR.** A free, fan-made VR remaster of the original Descent (1995), built on [DXX-Rebirth](https://github.com/dxx-rebirth/dxx-rebirth) and running entirely standalone on Meta Quest 3, 3S and 2.
+Fly the Pyro-GX in the original **Descent** from a 3D cockpit on a Windows PC. Look down at the radar, follow a missile to impact, or turn to check your surroundings without changing where the ship fires. No VR headset required.
 
-Website, download and install steps: **[dxx-reality.net](https://dxx-reality.net/)**
+**Original VR remaster by [spreadfire](https://github.com/spreadfirestudio).** This desktop adaptation by [tuin-boop](https://github.com/tuin-boop) builds on [DXX-Reality 1.0.0](https://github.com/spreadfirestudio/dxx-reality/tree/a5f3ceee432a427396e250083eb209c7e4985de2), including its Pyro-GX cockpit, renderer and effects. DXX-Reality is based on [DXX-Rebirth](https://github.com/dxx-rebirth/dxx-rebirth). Parallax Software created Descent.
 
-Step inside the cockpit of the Pyro-GX and descend into the mines. Navigate twisting tunnels, battle hostile robots, rescue hostages and destroy the reactor before making your escape. With six degrees of freedom, there is no fixed up or down.
+[Download for Windows x64](https://github.com/tuin-boop/DXX-Cockpit/releases/latest) · [Player guide](windows/Readme.txt) · [Build from source](windows/BUILD.md) · [Original credits](README.DXX-Reality.md#credits-and-licenses)
 
-## Features
+## Getting started
 
-- Fully 3D cockpit with independent head tracking
-- Procedurally remastered textures, lighting and visual effects
-- Option to switch back to the original graphics
-- Flight controls adapted for Quest Touch controllers
-- Adjustable VR comfort settings
-- Support for high-quality recordings of the original soundtrack
-- Play the original 1994 shareware (the first seven levels) for free, or the full campaign with your own copy of Descent
-- Standalone gameplay with no PC connection required after installation
+1. Extract the entire Windows ZIP into a writable folder. Keep the executable, DLLs and `pyro.bin` together.
+2. Place `DESCENT.HOG` and `DESCENT.PIG` from your copy of Descent 1 in `C:\Descent`. To use another folder, edit the `-hogdir` entry in `d1x.ini`. Game data is not included.
+3. Launch `Descent-Cockpit.exe` and choose **New Game**. Use **F3** to return to the full cockpit if needed.
 
-DXX-Reality was tested and optimized on Meta Quest 3. It should work similarly on Quest 3S, which has the same chip. It also runs on Quest 2, with reduced graphical fidelity and performance.
+Use a 64-bit Windows PC with OpenGL 3.3 compatibility support. The optional media player also needs the Vulkan loader supplied by graphics drivers.
 
-## Playing it
+## Flying from the cockpit
 
-DXX-Reality plays the original game's data, which is not included here.
+| Control | Action |
+| --- | --- |
+| Hold Alt and move the mouse | Look around independently of steering. Release Alt to recenter and reset zoom. |
+| Scroll wheel | Zoom in or out, including while looking at the instruments. |
+| Y | Switch the left monitor between weapons and radar. Dots are level with you. Triangles point up or down. |
+| U | Cycle the right monitor through weapons, rear view and your selected media. Missile launches temporarily take over this display. |
+| Hold Tab and move the mouse | Orbit the ship in third person. Tap Tab for the automap. |
+| Hold F briefly | Toggle the forward-facing ship light. |
+| Backtick | Open the single-player console. Tab lists commands. Cheats reset your score. |
+| Print Screen | Save a PNG in the screenshots folder. |
 
-- **The free shareware:** start DXX-Reality with no game files on the headset and choose **Download and play free**. The app downloads the original 1994 shareware (the first seven levels) at your request, from icculus.org (or the Internet Archive's copy), with DXX-Rebirth's high-resolution menus and fonts, checks them, and keeps them on the headset.
-- **The full game:** use your own copy of Descent (Steam or GOG). The Windows Setup in the [release](../../releases/latest) finds it and copies `descent.hog` and `descent.pig` to the headset, or copy them yourself into `Android/data/io.github.spreadfirestudio.dxxreality/files/`. Your own files always take priority over the shareware.
+The seat responds to acceleration, braking, strafing and impacts. Switch to third person to see the engines fire under thrust. Missile exhaust lingers in the tunnels, Fusion bolts grow as you charge, and Spreadfire and Plasma hits cast blue and green light.
 
-A headset with Developer Mode on is needed to install the app. Step-by-step instructions are on [dxx-reality.net](https://dxx-reality.net/).
+**Options → Graphics Options → Remastered effects** controls procedural texture upscaling up to 4×, lighting, particles, reflections and cockpit motion. Restart after changing texture resolution. The upscaler uses the original game artwork.
 
-## The source
+**Options → Cockpit media → Choose file** accepts local PNG, MP4, WebM and MP3 files. Wide images and videos fill the monitor with a centered crop. The MP3 display shows the filename and playback progress.
 
-This repository is DXX-Rebirth with DXX-Reality's changes:
+## Credits and terms
 
-- `quest/engine/`: the Android app for the Quest: the OpenXR layer, the OpenGL ES renderer and its remastered effects, the 3D cockpit, the VR menus and controls.
-- `quest/setup/`: the Windows Setup.
-- DXX-Rebirth's own files carry small hooks, each marked `DXX_DESCENTQUEST`.
+- [spreadfire](https://dxx-reality.net/) made the original DXX-Reality VR project. See the [original README](README.DXX-Reality.md) for the author's full acknowledgments.
+- Thanks to Parallax Software, the DXX and DXX-Rebirth contributors, and the developers of the libraries used here, including SDL, PhysFS, Steam Audio and libmpv.
+- DXX-Cockpit is an independent, non-commercial fan modification. Please report desktop issues [here](https://github.com/tuin-boop/DXX-Cockpit/issues).
 
-Builds run in GitHub Actions: `.github/workflows/release-build.yml` makes the signed app and the Setup zip (it needs your own signing key in the secrets `DQ_RELEASE_KEYSTORE_B64` and `DQ_RELEASE_STORE_PASSWORD`).
-
-## Credits and licenses
-
-DXX-Reality is a modified version of DXX-Rebirth, changed in 2026. It keeps DXX-Rebirth's licenses: the GNU GPL version 3 with DXX-Rebirth's exception, and Parallax's original source code license, which allows non-commercial use only. It comes with no warranty. See `COPYING.txt` and `GPL-3.txt`. The licenses don't extend to the DXX-Reality name or logo.
-
-Thanks to Parallax Software for Descent and its source code, to the makers of DXX-Rebirth, and to the makers of SDL, PhysFS, OpenXR, Steam Audio, FluidSynth and the GeneralUser GS sound font. Their licenses are included with the download and in `quest/engine/`.
-
-DXX-Reality was made by spreadfire. I designed and playtested the project myself, with help from Claude on coding and ChatGPT on the 3D cockpit modeling, launch website and trailer.
-
-This is a non-commercial fan project. Fan-made. Not affiliated with or endorsed by Parallax Software, Interplay, the DXX-Rebirth project or Meta. Descent is a trademark of Interplay Entertainment Corp. Meta Quest is a trademark of Meta Platforms, Inc.
-
-Bug reports and feedback: hello@dxx-reality.net
+The original Parallax license and DXX-Rebirth GPLv3 exception apply. Read [COPYING.txt](COPYING.txt) and [GPL-3.txt](GPL-3.txt) before redistributing. Third-party components retain their own licenses. The Windows ZIP includes their notices.

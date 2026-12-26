@@ -1,3 +1,4 @@
+#define DXX_DESKTOP_FX 1
 /*
  * Portions of this file are copyright Rebirth contributors and licensed as
  * described in COPYING.txt.
@@ -34,7 +35,7 @@ COPYRIGHT 1993-1999 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 #include "render.h"
 #include "weapon.h"
 #include "object.h"
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 #include <algorithm>
 #include <cmath>
 #include "dqvr.h"	/* Descent Quest: animation frames in between */
@@ -73,7 +74,7 @@ d_vclip_array Vclip;		// General purpose vclips.
 void draw_vclip_object(grs_canvas &canvas, const vcobjptridx_t obj, const fix timeleft, const vclip &vc)
 {
 	const auto nf = vc.num_frames;
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 	/* Descent Quest: in VR (not Descent's own look), each frame blends into
 	 * the next as the time between them passes (cross-fading; dqvr.h). A
 	 * clip that runs once goes from its first frame to its last (each frame
@@ -144,12 +145,12 @@ void draw_weapon_vclip(const d_vclip_array &Vclip, const weapon_info_array &Weap
 
 	}
 
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 	/* Descent Quest: shots' clips loop (mines' are left as they are). */
 	descentquest_run = is_proximity_bomb_or_player_smart_mine_or_placed_mine(get_weapon_id(obj)) ? descentquest_vclip_run::none : descentquest_vclip_run::looping;
 #endif
 	draw_vclip_object(canvas, obj, modtime, Vclip[vclip_num]);
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 	descentquest_run = descentquest_vclip_run::once;
 #endif
 }

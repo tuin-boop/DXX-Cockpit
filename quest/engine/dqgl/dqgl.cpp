@@ -1,3 +1,4 @@
+#include "weapon_smoke.h"
 // Descent Quest: emulation of the OpenGL ES 1.1 fixed-function calls that
 // D1X-Rebirth uses, on top of OpenGL ES 3.
 //
@@ -50,9 +51,9 @@
 //     (spinning powerups) each slid along how its pixels move, worked out in
 //     the background (frame_flow).
 
-#include <GLES3/gl3.h>
+#include "desktop_gl.h"
 #include "dqart.h"	// 2D art enlarged for the menus (build 72)
-#include <EGL/egl.h>
+
 
 #include <algorithm>
 #include <array>
@@ -60,7 +61,7 @@
 #include <chrono>
 #include <cmath>
 #include <condition_variable>
-#include <sys/resource.h>
+
 #include <unistd.h>
 #include <cstdint>
 #include <cstring>
@@ -80,7 +81,7 @@
 #else	// desktop test builds
 #include <cstdio>
 #define LOGI(...) (std::fprintf(stderr, __VA_ARGS__), std::fputc('\n', stderr))
-#define LOGE(...) (std::fprintf(stderr, __VA_ARGS__), std::fputc('\n', stderr))
+#define LOGE(...) do {if(auto f=std::fopen("renderer.log","a")) {std::fprintf(f,__VA_ARGS__);std::fputc('\n',f);std::fclose(f);}} while(0)
 #endif
 
 namespace {
@@ -440,7 +441,7 @@ struct State
 	// Effects left out, for measuring them (dqgl_set_probe, DQGL_PROBE_*).
 	int probe = 0;
 	GLint u_mvp = -1, u_texmat = -1, u_pointsize = -1, u_tex = -1, u_pull = -1, u_projz = -1, u_colourmost = -1;
-	GLint u_texmode = -1, u_alphafunc = -1, u_alpharef = -1, u_clip = -1, u_clipplane = -1;
+	GLint u_hitTint = -1, u_texmode = -1, u_alphafunc = -1, u_alpharef = -1, u_clip = -1, u_clipplane = -1;
 	GLint u_exithaze = -1, u_exitplane = -1, u_exitcentre = -1, u_exitparams = -1, u_exitcolour = -1;
 	GLint u_modelview = -1, u_haze = -1, u_hazecolor = -1, u_hazeparams = -1, u_hazescale = -1;
 	GLint u_plights = -1, u_plightpos = -1, u_plightcol = -1, u_plightmost = -1, u_probe = -1;
@@ -515,7 +516,7 @@ void multiply_current(const Mat4 &m)
 	c = multiply(c, m);
 }
 
-const char *const vertex_shader_source = R"(#version 300 es
+const char *const vertex_shader_source = R"(#version 330 compatibility
 layout(location = 0) in vec4 a_pos;
 layout(location = 1) in vec4 a_color;
 layout(location = 2) in vec4 a_tex;
@@ -558,7 +559,7 @@ void main()
 // u_haze: 0 off, 1 blend towards the haze colour, 2 fade out (for additive
 //   and darkening effects, which should vanish into the haze, not tint it)
 // u_hazeparams: start distance, 1 / haze distance, strength (0..1)
-const char *const fragment_shader_source = R"(#version 300 es
+const char *const fragment_shader_source = R"(#version 330 compatibility
 precision mediump float;
 // The robot makers' veins' light (u_surface 2, build 104): a little more than full
 // (build 110: full, and only as far towards it as u_surfacestrength).
@@ -813,6 +814,28 @@ float corner_shade()
 // a wall already lit near the most it can be shows nothing. How far within 4
 // units is its relief value (its own relief then 1), less with distance as its
 // light is; into tint, which the level's light is multiplied by.
+// Eye-space soft shadows. Ignore lights inside their own projectile
+// and fade the penumbra out with distance from each moving caster.
+uniform vec4 u_body[8];
+uniform int u_bodies;
+uniform float u_shadow_gain;
+uniform vec4 u_hitTint;
+uniform float u_torch;
+uniform vec3 u_shipAxis,u_shipOffset;
+float transmission(vec3 ray,float reach){
+    float shade=0.;
+    for(int j=0;j<u_bodies;++j){
+        vec3 delta=u_body[j].xyz-v_eye;
+        float r=u_body[j].w,along=dot(delta,ray);
+        if(along<.25*r || along>min(reach-r,8.*r+5.))continue;
+        float off2=max(dot(delta,delta)-along*along,0.);
+        float outer=r+along*.16;
+        float coverage=1.-smoothstep(.24*r*r,outer*outer,off2);
+        coverage*=smoothstep(.25*r,r,along)*(1.-smoothstep(r,8.*r+5.,along));
+        shade=max(shade,coverage);
+    }
+    return 1.-min(.78,.53*shade*u_shadow_gain);
+}
 vec3 pixel_light(bool bumped, vec3 n, vec3 nc, vec3 face, vec3 sdir, vec3 view, inout vec3 shine, inout vec3 tint)
 {
 	vec3 sum = vec3(0.0);
@@ -854,7 +877,9 @@ vec3 pixel_light(bool bumped, vec3 n, vec3 nc, vec3 face, vec3 sdir, vec3 view, 
 		if (fade <= 0.0 && (u_probe & 512) == 0)
 			continue;
 		highp float near = 0.5 * (d + 4.0 + sqrt((d - 4.0) * (d - 4.0) + 1.0));
-		float strength = fade / near;
+		if(u_bodies>0 && i<2 && length(to)>.01)
+            fade*=transmission(normalize(to),length(to));
+        float strength = fade / near;
 		if (tint_amount > 0.0)
 		{
 			vec3 c = u_plightcol[i].rgb;
@@ -1096,6 +1121,8 @@ void main()
 		vec3 tint = vec3(1.0);
 		vec3 dyn = pixel_light(true, n, nc, face, sdir, view, shine, tint);
 		stat *= tint;
+        if(u_bodies>0 && metal>=0. && u_finish.z<=0.)
+            stat*=transmission(sdir,150.);
 		// Crevices a little darker, whatever the light.
 		float cavity = 1.0 - 0.25 * detail * keep * step(0.0, metal) * min(u_bumpparams.x / 25.0, 1.0) * smoothstep(0.0, 0.12, -height);
 		lit.rgb = min(stat + dyn * u_plightmost, most) * cavity;
@@ -1148,7 +1175,19 @@ void main()
 	// whatever the light round them, so they shine and the glow takes them.
 	if (u_surface == 2 && u_texmode != 0)
 		lit.rgb = mix(lit.rgb, vec3(VEIN_LIGHT), u_surfacestrength * smoothstep(0.06, 0.22, min(t.r, t.b) - t.g));
-	vec4 c = lit;
+	if(u_torch>0. && u_texmode!=0 && v_eye.z<-.1){
+        vec3 axis=normalize(u_shipAxis)*vec3(1.,1.,-1.);
+        vec3 toLamp=u_shipOffset*vec3(1.,1.,-1.)+axis*.6-v_eye;
+        float z=-dot(toLamp,axis);
+        float w=z>0.?length(toLamp+z*axis)/(.45+.49*z):2.;
+        float centre=1.-smoothstep(.40,1.0,w);
+        float edge=1.-smoothstep(.18,1.48,w);
+        float falloff=1./(1.+.00058*dot(toLamp,toLamp));
+        float strength=(.85*centre+.38*edge)*falloff*u_torch;
+        if(u_bodies>0 && strength>.001)strength*=transmission(normalize(toLamp),length(toLamp));
+        lit.rgb+=vec3(.91,.97,1.)*strength;
+    }
+    vec4 c = lit;
 	if (u_texmode != 0)
 	{
 		if (u_texmode == 1)
@@ -1160,6 +1199,13 @@ void main()
 		else
 			c = vec4(c.rgb + t.rgb, c.a * t.a);
 	}
+    if(u_hitTint.r>=0.){
+        float intensity=max(c.r,max(c.g,c.b));
+        float hot=min(c.r,min(c.g,c.b));
+        // Preserve saturation in bright green and blue flashes even under bloom.
+        float whiteMix=u_hitTint.w>.5 ? .015+.14*hot*hot : .08+.67*hot*hot;
+        c.rgb=intensity*mix(u_hitTint.rgb,vec3(1.),whiteMix);
+    }
 	// Shine: in its lights' colours, tinted a little by the metal's own.
 	c.rgb += shine * (0.5 + 0.5 * t.rgb);
 #ifdef DQ_NO_DISCARD
@@ -1354,7 +1400,8 @@ void ensure_program()
 	s.u_time = glGetUniformLocation(s.program, "u_time");
 	s.u_tex = glGetUniformLocation(s.program, "u_tex");
 	s.u_texmode = glGetUniformLocation(s.program, "u_texmode");
-	s.u_alphafunc = glGetUniformLocation(s.program, "u_alphafunc");
+	s.u_hitTint = glGetUniformLocation(s.program, "u_hitTint");
+    s.u_alphafunc = glGetUniformLocation(s.program, "u_alphafunc");
 	s.u_alpharef = glGetUniformLocation(s.program, "u_alpharef");
 	s.u_clip = glGetUniformLocation(s.program, "u_clip");
 	s.u_clipplane = glGetUniformLocation(s.program, "u_clipplane");
@@ -3050,7 +3097,7 @@ void upscale_worker(Upscaler *u)
 	// Below the game's own threads (build 92): enlarging is background
 	// work, and a frame shouldn't wait for a core it has taken (nice 10, as
 	// Android's own background threads).
-	setpriority(PRIO_PROCESS, static_cast<id_t>(gettid()), 10);
+	SDL_SetThreadPriority(SDL_THREAD_PRIORITY_LOW);
 	for (;;)
 	{
 		UpscaleJob job;
@@ -4330,7 +4377,9 @@ void dqgl_DrawArrays(GLenum mode, GLint first, GLsizei count)
 	glUniform1f(s.u_pointsize, s.point_size);
 	glUniform1i(s.u_tex, 0);
 	glUniform1i(s.u_texmode, textured ? texmode_code(s.tex_env_mode) : 0);
-	glUniform1i(s.u_alphafunc, s.alpha_test ? static_cast<GLint>(s.alpha_func - GL_NEVER) : 7);
+	static constexpr float neutral[4]={-1,-1,-1,0};
+    glUniform4fv(s.u_hitTint,1,remaster::laser_tint?remaster::laser_tint:neutral);
+    glUniform1i(s.u_alphafunc, s.alpha_test ? static_cast<GLint>(s.alpha_func - GL_NEVER) : 7);
 	glUniform1f(s.u_alpharef, s.alpha_ref);
 	glUniform1i(s.u_probe, s.probe & DQGL_PROBE_LIGHT_LOOP);
 	const int lights = s.pixel_most > 0 && !(s.probe & DQGL_PROBE_LIGHTS) ? choose_pixel_lights(s, first, count) : 0;

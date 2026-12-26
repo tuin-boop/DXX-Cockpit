@@ -1,3 +1,4 @@
+#define DXX_DESKTOP_FX 1
 /*
  * Portions of this file are copyright Rebirth contributors and licensed as
  * described in COPYING.txt.
@@ -30,6 +31,8 @@ COPYRIGHT 1993-1999 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 #include "digi.h"
 #include "inferno.h"
 #include "game.h"
+#include "pyro.h"
+#include "weapon_smoke.h"
 #include "gr.h"
 #include "bm.h"
 #include "3d.h"
@@ -83,7 +86,7 @@ COPYRIGHT 1993-1999 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 #include "d_underlying_value.h"
 #include "partial_range.h"
 #include <utility>
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 #include "dqvr.h"	/* Descent Quest: VR settings (quest/engine/dqvr) */
 #include "ogl_init.h"	/* Descent Quest: textures' OpenGL names */
 #include "common/3d/globvars.h"	/* Descent Quest (build 107): the eye (View_position), for the ship's shield */
@@ -460,7 +463,7 @@ static void draw_cloaked_object(grs_canvas &canvas, const object_base &obj, cons
 
 }
 
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 /* Descent Quest (build 101), playtest: "in the original game if you fly out of
  * the mine with invulnerability, does the ship have a special visible effect
  * on like for cloak? ... add a simplified version of the invulnerability
@@ -548,7 +551,7 @@ static void draw_polygon_object(grs_canvas &canvas, const d_level_unique_light_s
 	light = unlikely(Netgame.BrightPlayers && +(Game_mode & GM_MULTI) && obj->type == object_type::OBJ_PLAYER)
 		? g3s_lrgb{F1_0 * 2, F1_0 * 2, F1_0 * 2}
 		: compute_object_light(LevelUniqueLightState, obj);
-#if defined(DXX_DESCENTQUEST) && DXX_BUILD_DESCENT == 1
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX)) && DXX_BUILD_DESCENT == 1
 	/* Descent Quest: robots, the reactor and other ships lit per pixel, as
 	 * the walls are: the dynamic light comes from dqgl per pixel instead of
 	 * averaged over the segment (left out of `light` here), but not the
@@ -734,7 +737,7 @@ static void draw_polygon_object(grs_canvas &canvas, const d_level_unique_light_s
 						})
 				: polygon_model_index::None
 			};
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 			/* Descent Quest: in VR, energy shots drawn as models (the lasers,
 			 * fusion, the robots' lasers; not missiles or flares) are a little
 			 * translucent: fade level 10's 30% (10/33) made 15% less (build
@@ -765,7 +768,7 @@ static void draw_polygon_object(grs_canvas &canvas, const d_level_unique_light_s
 							   &engine_glow_value,
 							   alt_textures);
 			}
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 			else if (descentquest_shot_fade != GR_FADE_OFF)
 				gr_settransblend(canvas, descentquest_shot_fade, gr_blend::normal);
 #endif
@@ -776,7 +779,7 @@ static void draw_polygon_object(grs_canvas &canvas, const d_level_unique_light_s
 					   light,
 					   &engine_glow_value,
 					   alt_textures);
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 			if (is_weapon_with_inner_model == polygon_model_index::None && descentquest_shot_fade != GR_FADE_OFF)
 				gr_settransblend(canvas, GR_FADE_OFF, gr_blend::normal);
 #endif
@@ -798,14 +801,14 @@ static void draw_polygon_object(grs_canvas &canvas, const d_level_unique_light_s
 				}
 				gr_settransblend(canvas, GR_FADE_OFF, gr_blend::normal);
 			}
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 			dqvr_set_model_alpha(0);
 			descentquest_ship_shield(canvas, obj, light, engine_glow_value);	/* (build 101) */
 #endif
 			return;
 		}
 		draw_cloaked_object(canvas, obj, light, engine_glow_value, cloak_duration.first, cloak_duration.second, cloak_fade.first, cloak_fade.second);
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 		descentquest_ship_shield(canvas, obj, light, engine_glow_value);	/* (build 101) */
 #endif
 	}
@@ -976,7 +979,7 @@ void create_small_fireball_on_object(const vmobjptridx_t objp, fix size_scale, i
 
 // -----------------------------------------------------------------------------
 //	Render an object.  Calls one of several routines based on type
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 namespace {
 /* Descent Quest (build 86): the player's own shots fired ahead stay hidden
  * until they are past the cockpit's nose (dqvr_cockpit_nose), rather than
@@ -1021,9 +1024,25 @@ bool descentquest_inside_nose(const object &obj)
 
 void render_object(grs_canvas &canvas, const d_level_unique_light_state &LevelUniqueLightState, const vmobjptridx_t obj)
 {
-	if (unlikely(obj == Viewer))
+    if(pyro::external_view && obj==ConsoleObject && obj->type==object_type::OBJ_PLAYER){
+        const auto &o=obj->orient;
+        const float drive=std::clamp(f2fl(vm_vec_build_dot(obj->mtype.phys_info.thrust,o.fvec)) /
+            std::max(.01f,f2fl(Player_ship->max_thrust)),0.f,1.f);
+        if(drive>.01f){
+            // Centers of the two diamond exhaust ports on the Pyro model.
+            const float axis[]={f2fl(o.fvec.x),f2fl(o.fvec.y),f2fl(o.fvec.z)};
+            for(float x:{-.80855f,.78565f}){
+                auto port=vm_vec_scale_add(obj->pos,o.fvec,-4*F1_0);
+                vm_vec_scale_add2(port,o.uvec,fl2f(-.39087f));
+                vm_vec_scale_add2(port,o.rvec,fl2f(x));
+                const float pos[]={f2fl(port.x),f2fl(port.y),f2fl(port.z)};
+                desktop_ship_flame(pos,axis,drive);
+            }
+        }
+    }
+	if (unlikely(obj == Viewer) && !pyro::external_view)
 		return;
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 	if (DescentQuest_vr_eye >= 0 && descentquest_inside_nose(*obj))
 		return;
 #endif
@@ -1033,12 +1052,22 @@ void render_object(grs_canvas &canvas, const d_level_unique_light_state &LevelUn
 		return;
 	}
 
+    if(pyro::drawing && DescentQuest_vr_eye>=0 && obj->type==object_type::OBJ_WEAPON &&
+       get_weapon_id(obj)==weapon_id_type::FUSION_ID && dqvr_settings()->particles>0 &&
+       remaster::bolt_count<std::size(remaster::bolts)){
+        const auto &p=obj->pos;
+        const auto &v=obj->mtype.phys_info.velocity;
+        const auto n=vm_vec_normalized_quick(v);
+        remaster::bolts[remaster::bolt_count++]={{f2fl(p.x),f2fl(p.y),f2fl(p.z)},
+            {f2fl(n.x),f2fl(n.y),f2fl(n.z)},remaster::fusion_charge(f2fl(obj->ctype.laser_info.multiplier))};
+        return;
+    }
 #if !DXX_USE_OGL
 	const auto mld_save = std::exchange(Max_linear_depth, Max_linear_depth_objects);
 #endif
 
 	bool alpha = false;
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 	/* Descent Quest: shots and explosions glow, so the distance haze dims
 	 * them less than walls and robots.
 	 */
@@ -1213,7 +1242,10 @@ void render_object(grs_canvas &canvas, const d_level_unique_light_state &LevelUn
 			 * concussion missile's (0.15) to a homing or smart missile's
 			 * (1.53), so that the trail doesn't hide the missile. */
 			dqvr_fx_set_segment(static_cast<int>(obj->segnum));
-			dqvr_fx_trail(pos, vel, 0.6f, lit_end);
+			const auto &forward=obj->orient.fvec;
+            const float axis[]={f2fl(forward.x),f2fl(forward.y),f2fl(forward.z)};
+            desktop_rocket_flame(pos,axis,f2fl(obj->size));
+            dqvr_fx_trail(pos, vel, 0.6f, lit_end);
 			dqvr_fx_set_segment(-1);
 		}
 	}
@@ -1231,13 +1263,13 @@ void render_object(grs_canvas &canvas, const d_level_unique_light_state &LevelUn
 				gr_settransblend(canvas, gr_fade_level{10}, gr_blend::additive_a);
 			}
 #endif
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 			/* Descent Quest: models' textures loaded as they are drawn are
 			 * enlarged smoothly (dqvr.h). */
 			dqvr_set_model_textures(1);
 #endif
 			draw_polygon_object(canvas, LevelUniqueLightState, obj);
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 			dqvr_set_model_textures(0);
 #endif
 
@@ -1256,7 +1288,14 @@ void render_object(grs_canvas &canvas, const d_level_unique_light_state &LevelUn
 				gr_settransblend(canvas, GR_FADE_OFF, gr_blend::additive_c);
 			}
 
-			draw_fireball(Vclip, canvas, obj);
+            {
+                const auto sig=static_cast<unsigned>(obj->signature);
+                const auto &hit=remaster::laser_hits[static_cast<unsigned>(obj.get_unchecked_index())];
+                if(hit.object==std::addressof(*obj) && hit.signature==sig)
+                    remaster::laser_tint=hit.color;
+                draw_fireball(Vclip, canvas, obj);
+                remaster::laser_tint=nullptr;
+            }
 			break;
 
 		case render_type::RT_WEAPON_VCLIP:
@@ -1266,7 +1305,7 @@ void render_object(grs_canvas &canvas, const d_level_unique_light_state &LevelUn
 				alpha = true;
 				gr_settransblend(canvas, gr_fade_level{7}, gr_blend::additive_a);
 			}
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 			/* Descent Quest: in VR the plasma cannon's shots are more
 			 * translucent than other soft shots (dqgl): until build 68 at fade
 			 * level 5 (85%); build 68 made all energy shots 15% less
@@ -1379,7 +1418,7 @@ void render_object(grs_canvas &canvas, const d_level_unique_light_state &LevelUn
 
 	if (alpha)
 		gr_settransblend(canvas, GR_FADE_OFF, gr_blend::normal); // revert any transparency/blending setting back to normal
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 	if (descentquest_glow)
 		dqvr_haze_glow(0);
 	if (descentquest_glow)
@@ -1427,7 +1466,7 @@ void reset_player_object(object_base &ConsoleObject)
 	// Clear misc
 
 	ConsoleObject.flags = 0;
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 	dqvr_reset_body();	/* Descent Quest: head steering restarts from the ship's new orientation */
 #endif
 }
@@ -2234,6 +2273,16 @@ static void obj_delete_all_that_should_be_dead()
 					// kill_player();
 				}
 			} else {					
+                // Smart children can bounce before homing. Emit once at their
+                // terminal position, whether they hit a wall, a target or time out.
+                if(objp->type==object_type::OBJ_WEAPON){
+                    const auto id=get_weapon_id(objp);
+                    if(id==weapon_id_type::PLAYER_SMART_HOMING_ID || id==weapon_id_type::ROBOT_SMART_HOMING_ID){
+                        const auto &p=objp->pos;
+                        const float center[]={f2fl(p.x),f2fl(p.y),f2fl(p.z)};
+                        desktop_blast(center,static_cast<int>(objp->segnum),.29f,true);
+                    }
+                }
 				obj_delete(LevelUniqueObjectState, Segments, objp);
 			}
 		}

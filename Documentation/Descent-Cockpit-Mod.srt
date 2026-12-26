@@ -1,0 +1,124 @@
+1
+00:00:00,000 --> 00:00:05,000
+Fly Descent on PC without a headset.
+Based on DXX-Reality by spreadfire.
+
+2
+00:00:05,000 --> 00:00:09,000
+Hold Alt and move the mouse
+to look around the cockpit.
+
+3
+00:00:09,000 --> 00:00:13,000
+Scroll to zoom in or out,
+even while looking around.
+
+4
+00:00:13,000 --> 00:00:17,000
+Release Alt to face forward
+and return to normal zoom.
+
+5
+00:00:17,000 --> 00:00:22,000
+The cockpit tilts as you turn.
+Strafe in any direction and you sway.
+
+6
+00:00:22,000 --> 00:00:27,000
+Accelerate and you sink into the seat.
+Brake and you lean forward.
+
+7
+00:00:27,000 --> 00:00:32,000
+Wall collisions jolt the cockpit.
+Rockets shake it harder than lasers.
+
+8
+00:00:32,000 --> 00:00:37,000
+Enhanced 4× textures,
+dynamic lighting and glass reflections.
+
+9
+00:00:37,000 --> 00:00:42,000
+Light spills from doors and wall lamps,
+catching dust drifting through the mine.
+
+10
+00:00:42,000 --> 00:00:47,000
+Hold F briefly to toggle the flashlight.
+It points wherever the ship is facing.
+
+11
+00:00:47,000 --> 00:00:51,000
+Press Y to switch the left monitor
+to enemy radar.
+
+12
+00:00:51,000 --> 00:00:56,000
+Dots mark enemies at your height.
+Triangles point to threats above or below.
+
+13
+00:00:56,000 --> 00:01:00,000
+Your new weapon appears briefly
+before the radar returns.
+
+14
+00:01:00,000 --> 00:01:05,000
+Fire a missile and the right monitor
+follows it all the way to impact.
+
+15
+00:01:05,000 --> 00:01:09,000
+Press U to check behind you.
+Press it again for your own media.
+
+16
+00:01:09,000 --> 00:01:14,000
+Choose a PNG, MP4 or WebM in Options.
+Wide shots fill the monitor.
+
+17
+00:01:14,000 --> 00:01:18,000
+Play an MP3 and see its filename
+and progress on the screen.
+
+18
+00:01:18,000 --> 00:01:23,000
+Hold Tab and move the mouse
+to orbit your ship in third person.
+
+19
+00:01:23,000 --> 00:01:27,000
+Hit the throttle to see twin flames
+shoot from the engines.
+
+20
+00:01:27,000 --> 00:01:32,000
+Rockets leave smoke that builds up
+in the room. The Vulcan smokes too.
+
+21
+00:01:32,000 --> 00:01:37,000
+Robots and missiles erupt in 3D blasts.
+The Mega Missile gets the biggest one.
+
+22
+00:01:37,000 --> 00:01:42,000
+Smart Missile fragments burst green.
+Laser hits match the color of each bolt.
+
+23
+00:01:42,000 --> 00:01:47,000
+Spreadfire hits flash blue.
+Plasma sprays green sparks off walls.
+
+24
+00:01:47,000 --> 00:01:52,000
+Charge the Fusion Cannon for bigger
+violet bolts with twisting trails.
+
+25
+00:01:52,000 --> 00:01:56,000
+Backtick opens the cheat console.
+Press Tab to list commands.

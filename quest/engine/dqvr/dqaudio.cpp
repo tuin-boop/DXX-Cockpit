@@ -28,7 +28,7 @@
 #include "dqaudio.h"
 #include "dqvr.h"
 
-#include <phonon.h>
+#include "steamaudio/include/phonon.h"
 
 #include <algorithm>
 #include <array>
@@ -37,7 +37,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstring>
-#include <dlfcn.h>
+#include <SDL.h>
 #include <string>
 #include <type_traits>
 #include <unordered_map>
@@ -129,15 +129,17 @@ bool load()
 	if (state != State::untried)
 		return state == State::ready;
 	state = State::failed;
-	void *lib = dlopen("libphonon.so", RTLD_NOW | RTLD_LOCAL);
+	char *base=SDL_GetBasePath();
+    void *lib=base ? SDL_LoadObject((std::string(base)+"phonon.dll").c_str()) : nullptr;
+    SDL_free(base);
 	if (!lib)
 	{
-		status = std::string("Steam Audio not found (") + dlerror() + "): sounds as Rebirth pans them";
+		status = std::string("Steam Audio not found (") + SDL_GetError() + "): sounds as Rebirth pans them";
 		LOGI("%s", status.c_str());
 		return false;
 	}
 	auto get = [lib](auto &f, const char *name) {
-		f = reinterpret_cast<std::remove_reference_t<decltype(f)>>(dlsym(lib, name));
+		f = reinterpret_cast<std::remove_reference_t<decltype(f)>>(SDL_LoadFunction(lib, name));
 		return f != nullptr;
 	};
 	if (!get(phonon.contextCreate, "iplContextCreate") || !get(phonon.hrtfCreate, "iplHRTFCreate") ||

@@ -1,3 +1,4 @@
+#define DXX_DESKTOP_FX 1
 /*
  * Portions of this file are copyright Rebirth contributors and licensed as
  * described in COPYING.txt.
@@ -73,7 +74,8 @@ COPYRIGHT 1993-1999 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 #if DXX_USE_OGL
 #include "ogl_init.h"
 #endif
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
+#include "pyro.h"
 #include "dqvr.h"	/* Descent Quest: VR (quest/engine/dqvr) */
 #include <cmath>
 extern int DescentQuest_vr_eye;	/* render.cpp: the eye being drawn in VR, or -1 */
@@ -91,7 +93,7 @@ extern int DescentQuest_vr_eye;	/* render.cpp: the eye being drawn in VR, or -1 
 #include "d_levelstate.h"
 #include "d_range.h"
 #include <iterator>
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 #include "common/3d/globvars.h"	/* Descent Quest (build 114): the eye, for the clip below the exit */
 #endif
 
@@ -459,9 +461,13 @@ void free_endlevel_data()
 }
 
 namespace dsx {
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 /* render.cpp: this eye's view in VR (head tracked, its own field of view). */
-bool descentquest_eye_view(vms_vector &eye, vms_matrix &orient, const vms_matrix &frame, bool ship);
+static bool descentquest_eye_view(vms_vector &, vms_matrix &orient, const vms_matrix &frame, bool ship)
+{
+    orient=ship && pyro::drawing ? vm_matrix_x_matrix(frame,vm_angles_2_matrix({static_cast<fixang>(pyro::pitch),0,static_cast<fixang>(pyro::yaw)})) : frame;
+    return true;
+}
 /* render.cpp: the particles moved once a frame, and drawn in each eye's
  * world (build 86: the exit sequence's too). */
 void descentquest_particles_step();
@@ -560,14 +566,14 @@ void descentquest_exit_light(const bool on)
 	const float haze_in = descentquest_exit_haze_in;
 	dqvr_fx_exit_light(c, m, o, glare, haze_in * haze_in * (3 - 2 * haze_in));
 	/* This eye, as the particles are drawn (render.cpp). */
-	const float eye[3]{f2fl(dcx::View_position.x), f2fl(dcx::View_position.y), f2fl(dcx::View_position.z)};
-	const auto &v = dcx::Unscaled_matrix;
+	const float eye[3]{f2fl(::dcx::View_position.x), f2fl(::dcx::View_position.y), f2fl(::dcx::View_position.z)};
+	const auto &v = ::dcx::Unscaled_matrix;
 	const float view[9]{
 		f2fl(v.rvec.x), f2fl(v.rvec.y), f2fl(v.rvec.z),
 		f2fl(v.uvec.x), f2fl(v.uvec.y), f2fl(v.uvec.z),
 		f2fl(v.fvec.x), f2fl(v.fvec.y), f2fl(v.fvec.z),
 	};
-	dqvr_fx_exit_haze(1, eye, view, f2fl(dcx::Window_scale.x), f2fl(dcx::Window_scale.y));
+	dqvr_fx_exit_haze(1, eye, view, f2fl(::dcx::Window_scale.x), f2fl(::dcx::Window_scale.y));
 }
 }
 #endif
@@ -705,19 +711,19 @@ void draw_exit_model(grs_canvas &canvas)
 	auto model_pos{vm_vec_scale_add(mine_exit_point, mine_exit_orient.fvec, i2f(f))};
 	vm_vec_scale_add2(model_pos,mine_exit_orient.uvec,i2f(u));
 	auto &Polygon_models = LevelSharedPolygonModelState.Polygon_models;
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 	/* Descent Quest: the mine's exit, whole and wrecked, is a model: its
 	 * textures, loaded as it is first drawn, are enlarged smoothly as other
 	 * models' are (as walls are, their pixel steps showed close up). */
 	dqvr_set_model_textures(1);
 #endif
 	draw_polygon_model(Polygon_models, canvas, draw_tmap, model_pos, mine_exit_orient, nullptr, mine_destroyed ? destroyed_exit_modelnum : exit_modelnum, 0, lrgb, nullptr, alternate_textures{});
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 	dqvr_set_model_textures(0);
 #endif
 }
 
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 /* (Build 114; playtest: "after I exit the mine when i see the view of the
  * mineshaft exploding, can you cut off/mask everything below the base of the
  * mine exit? right now i see some struts sticking out and the flame
@@ -743,8 +749,8 @@ void descentquest_clip_below_exit(const bool on)
 	auto base{vm_vec_scale_add(mine_exit_point, mine_exit_orient.fvec, i2f(15))};
 	vm_vec_scale_add2(base, up, lowest < 0 ? lowest : -i2f(9));
 	/* GL's eye space, as lighting.cpp hands it the lights: z backwards. */
-	const auto &view = dcx::Unscaled_matrix;
-	const auto &eye = dcx::View_position;
+	const auto &view = ::dcx::Unscaled_matrix;
+	const auto &eye = ::dcx::View_position;
 	const auto along = [](const vms_vector &v, const vms_vector &axis) {
 		return f2fl(v.x) * f2fl(axis.x) + f2fl(v.y) * f2fl(axis.y) + f2fl(v.z) * f2fl(axis.z);
 	};
@@ -774,14 +780,14 @@ static void render_external_scene(fvcobjptridx &vcobjptridx, grs_canvas &canvas,
 	if (eye_offset)
 		vm_vec_scale_add2(Viewer_eye,Viewer->orient.rvec,eye_offset);
 
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 	/* Descent Quest: in VR, the scene outside seen from this eye, with the
 	 * head's turn. */
 	vms_matrix descentquest_orient{Viewer->orient};
 	/* Outside the mine: a thin fog over the surface, not the mine's haze. */
 	dqvr_set_outside(1);
 	const bool descentquest_vr{descentquest_eye_view(Viewer_eye, descentquest_orient, Viewer->orient, false)};
-	dqvr_set_outside(0);
+	
 	if (descentquest_vr)
 		g3_set_view_matrix(Viewer_eye, descentquest_orient, f1_0);
 	else
@@ -792,19 +798,19 @@ static void render_external_scene(fvcobjptridx &vcobjptridx, grs_canvas &canvas,
 	gr_clear_canvas(canvas, BM_XRGB(0,0,0));
 
 	{
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 		/* The stars are the sky: no fog over them. */
 		dqvr_set_sky(1);
 #endif
 		auto &&ctx = g3_start_instance_matrix(vmd_zero_vector, surface_orient);
 		draw_stars(canvas, UniqueEndlevelState.stars);
 		g3_done_instance(ctx);
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 		dqvr_set_sky(0);
 #endif
 	}
 
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 	/* Descent Quest: in VR, the planet is fixed in the sky, as the stars
 	 * are: where it is from the camera (not from the eye: no parallax, as
 	 * if infinitely far, the same for both eyes and every pose of the
@@ -983,7 +989,7 @@ static void render_external_scene(fvcobjptridx &vcobjptridx, grs_canvas &canvas,
 	}
 
 #if DXX_USE_OGL
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 	/* Descent Quest (build 114, with the playtest above): the ground drawn
 	 * as Rebirth draws it, far to near with every piece drawn whatever is
 	 * there, but leaving its depth, so that what comes after (the exit's
@@ -1002,14 +1008,14 @@ static void render_external_scene(fvcobjptridx &vcobjptridx, grs_canvas &canvas,
 	render_terrain(canvas, Viewer_eye, mine_ground_exit_point, exit_point_bmx, exit_point_bmy);
 #if DXX_USE_OGL
 	Render_depth = orig_Render_depth;
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 	dqvr_set_depth_always(0);
 #endif
 	ogl_toggle_depth_test(1);
 #endif
 
 	draw_exit_model(canvas);
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 	/* Descent Quest (build 86): in VR (not Descent's own look) the mine's
 	 * big explosion drawn as other explosions are (render_object: soft,
 	 * with volume, glowing, nearer than the exit it is against), then the
@@ -1034,7 +1040,7 @@ static void render_external_scene(fvcobjptridx &vcobjptridx, grs_canvas &canvas,
 #endif
 	}
 
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 	descentquest_clip_below_exit(false);	/* (build 114: not the ship) */
 #endif
 #if !DXX_USE_OGL
@@ -1044,7 +1050,7 @@ static void render_external_scene(fvcobjptridx &vcobjptridx, grs_canvas &canvas,
 #if !DXX_USE_OGL
 	Lighting_on=1;
 #endif
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 	/* Only what is out here, or at the mine's mouth (build 95): the ground
 	 * is drawn without depth, and the smoke and sparks of the explosions
 	 * deep in the mine (the reactor's, the tunnel's) showed through it. */
@@ -1156,7 +1162,7 @@ window_event_result start_endlevel_sequence()
 	songs_play_song(song_number::endlevel, 0);
 
 	Endlevel_sequence = endlevel_sequence::flythrough;
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 	descentquest_exit_haze_in = 0;	/* (build 118: the haze comes in from now) */
 #endif
 
@@ -1559,7 +1565,7 @@ static void endlevel_render_mine(const d_level_shared_segment_state &LevelShared
 	const auto view_orient = Endlevel_sequence == endlevel_sequence::lookback && Viewer != ConsoleObject
 		? vm_matrix_x_matrix(Viewer->orient, vm_angles_2_matrix(vms_angvec{0, 0, INT16_MAX}))
 		: Viewer->orient;
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 	/* Descent Quest: in VR, the flight out seen from this eye, with the
 	 * head's turn (the ship's while it flies the tunnel). */
 	vms_matrix descentquest_orient{view_orient};
@@ -1583,19 +1589,19 @@ static void endlevel_render_mine(const d_level_shared_segment_state &LevelShared
 			start_seg_num = Viewer->segnum;
 	}
 
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 	if (descentquest)
 		g3_set_view_matrix(Viewer_eye, descentquest_orient, f1_0);
 	else
 #endif
 	g3_set_view_matrix(Viewer_eye, view_orient, Render_zoom);
 
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 	descentquest_exit_light(true);	/* (build 113; build 118: before the mine, with the haze) */
 #endif
 	window_rendered_data window;
 	render_mine(canvas, Viewer_eye, start_seg_num, eye_offset, window);
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 	descentquest_particles_draw();
 	descentquest_exit_light(false);	/* (build 118: the haze off) */
 #endif
@@ -1608,7 +1614,12 @@ void render_endlevel_frame(grs_canvas &canvas, fix eye_offset)
 	auto &Objects = LevelUniqueObjectState.Objects;
 	auto &vcobjptridx = Objects.vcptridx;
 	g3_start_frame(canvas);
-#if defined(DXX_DESCENTQUEST)
+    const auto zoom=pyro::drawing ? pyro::zoom : Render_zoom;
+    Window_scale.x=fixdiv(Window_scale.x,zoom);
+    Window_scale.y=fixdiv(Window_scale.y,zoom);
+    DescentQuest_vr_eye=0;
+    desktop_begin(f2fl(Window_scale.x),f2fl(Window_scale.y));
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 	descentquest_particles_step();
 #endif
 
@@ -1617,7 +1628,9 @@ void render_endlevel_frame(grs_canvas &canvas, fix eye_offset)
 	else
 		render_external_scene(vcobjptridx, canvas, LevelUniqueLightState, eye_offset);
 
-	g3_end_frame();
+	desktop_end();
+    DescentQuest_vr_eye=-1;
+    g3_end_frame();
 }
 
 ///////////////////////// copy of flythrough code for endlevel
@@ -1905,7 +1918,7 @@ try_again:
 	}
 
 	Assert(var == NUM_VARS);
-#if defined(DXX_DESCENTQUEST)
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 	/* Descent Quest (build 115): the ground at the exit raised to its base
 	 * (terrain.cpp): the lowest point of its models, as draw_exit_model
 	 * places them, above the ground's origin 20 units below the exit's

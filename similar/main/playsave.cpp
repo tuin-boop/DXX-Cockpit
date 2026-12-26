@@ -276,7 +276,7 @@ void new_player_config()
 	};
 	PlayerCfg.ControlType = game_controller_found
 		? CONTROL_USING_JOYSTICK  // Enable joystick by default for SDL2 GameController
-		: 0; // Assume keyboard
+		: CONTROL_USING_MOUSE; // Desktop mouse flight
 #if DXX_MAX_JOYSTICKS && SDL_MAJOR_VERSION == 2
 	if (game_controller_found)
 		PlayerCfg.KeySettings.Joystick = DefaultKeySettingsGameController;
@@ -354,7 +354,7 @@ void new_player_config()
 	PlayerCfg.CycleAutoselectOnly = 0;
         PlayerCfg.CloakInvulTimer = 0;
 	PlayerCfg.AlphaEffects = 0;
-	PlayerCfg.DynLightColor = 0;
+	PlayerCfg.DynLightColor = 1;
 
 	// Default taunt macros
 #if DXX_BUILD_DESCENT == 1
@@ -1396,6 +1396,13 @@ int read_player_file()
 
 	filename[plr_filename_length - 1] = 'x';
 	read_player_dxx(filename.data());
+    // Other forks save additional cockpit IDs. Never feed an unknown ID
+    // to the viewport switch or into the bitmap index.
+    { const auto cm = PlayerCfg.CockpitMode[0];
+    if (cm != cockpit_mode_t::full_cockpit && cm != cockpit_mode_t::status_bar && cm != cockpit_mode_t::full_screen)
+        PlayerCfg.CockpitMode[0] = PlayerCfg.CockpitMode[1] = cockpit_mode_t::full_cockpit;
+    if (PlayerCfg.CockpitMode[0] == cockpit_mode_t::full_cockpit)
+        PlayerCfg.DynLightColor = 1; }
 	plyr_read_stats(std::span(filename).first(plr_filename_length));
 	kc_set_controls();
 #if defined(DXX_DESCENTQUEST)

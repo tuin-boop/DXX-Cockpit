@@ -45,6 +45,7 @@ COPYRIGHT 1993-1999 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 #include "gamefont.h"
 #include "u_mem.h"
 #include "kconfig.h"
+#include "remaster.h"
 #include "digi.h"
 #include "key.h"
 #include "mouse.h"
@@ -231,7 +232,7 @@ constexpr struct player_config::KeySettings DefaultKeySettings{
 		// Turn right
 		KEY_RIGHT, KEY_PAD6,
 		// Slide on
-		KEY_LALT, 0xff,
+		KEY_LSHIFT, 0xff,
 		// Slide left
 		KEY_A, KEY_PAD1,
 		// Slide right
@@ -1696,7 +1697,18 @@ void kconfig_read_controls(control_info &Controls, const d_event &event, int aut
 				const auto &&key = event_key_get_raw(event);
 				if (key < 255)
 				{
-					for (auto &&[kc, kcm] : zip(kc_keyboard, kcm_keyboard))
+					// Legacy pilots can have both vertical strafe bindings empty.
+                    // Offer the desktop defaults without editing their saved controls.
+                    if(key==KEY_C || key==KEY_X){
+                        using binding=dxx_kconfig_ui_kc_keyboard;
+                        const auto primary=key==KEY_C?binding::key_slide_up:binding::key_slide_down;
+                        const auto second=key==KEY_C?binding::key_slide_up_2:binding::key_slide_down_2;
+                        bool free_key=kcm_keyboard[primary].value==255 && kcm_keyboard[second].value==255;
+                        for(const auto &item:kcm_keyboard)if(item.value==key)free_key=false;
+                        for(size_t i=0;i<kcm_rebirth.size();i+=3)if(kcm_rebirth[i].value==key)free_key=false;
+                        if(free_key)input_button_matched(Controls,kc_keyboard[static_cast<unsigned>(primary)],event.type==event_type::key_command);
+                    }
+                    for (auto &&[kc, kcm] : zip(kc_keyboard, kcm_keyboard))
 					{
 						if (kcm.value == key)
 							input_button_matched(Controls, kc, event.type == event_type::key_command);
@@ -2201,4 +2213,12 @@ void kc_set_controls()
 
 	for (auto &&[kcm, setting] : zip(kcm_rebirth, PlayerCfg.KeySettingsRebirth))
 		kcm.oldvalue = kcm.value = setting;
+}
+
+bool remaster::flare_key()
+{
+    using namespace dsx;
+    using binding=dxx_kconfig_ui_kc_keyboard;
+    return kcm_keyboard[binding::fire_flare].value==KEY_F ||
+           kcm_keyboard[binding::fire_flare_2].value==KEY_F;
 }
