@@ -35,7 +35,6 @@ COPYRIGHT 1993-1999 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 #include "hudmsg.h"
 #include "inferno.h"
 #include "pyro.h"
-#include "cockpit_feed.h"
 #include "game.h"
 #include "gauges.h"
 #include "physics.h"
@@ -3239,17 +3238,14 @@ static void draw_weapon_box(const hud_draw_context_hs_mr hudctx, const player_in
 	const auto laser_level_changed = (wt == gauge_inset_window_view::primary && weapon_num.primary == primary_weapon_index::laser && (player_info.laser_level != old_laser_level));
 
 	auto &inset = inset_window[wt];
-    // A radar preview should open on the newly selected weapon, without
-    // first showing the previous weapon and fading through a black panel.
-    const bool preview=wt==gauge_inset_window_view::primary ? cockpit_feed::radar :
-        cockpit_feed::right==cockpit_feed::RightDisplay::photo;
-    if(preview &&
-       PlayerCfg.CockpitMode[1]==cockpit_mode_t::full_cockpit && !(Game_mode&GM_MULTI)){
+    // The 3D cockpit animates the complete monitor after drawing the new
+    // gauge. Never fade the outgoing weapon through black underneath it.
+    if(PlayerCfg.CockpitMode[1]==cockpit_mode_t::full_cockpit){
         inset.box_state=weapon_box_state::set;
         inset.old_weapon=weapon_num;
         if(wt==gauge_inset_window_view::primary)old_laser_level=player_info.laser_level;
     }
-	if ((weapon_num != inset.old_weapon || laser_level_changed) && inset.box_state == weapon_box_state::set && inset.old_weapon != weapon_index{} && PlayerCfg.HudMode == HudType::Standard)
+	else if ((weapon_num != inset.old_weapon || laser_level_changed) && inset.box_state == weapon_box_state::set && inset.old_weapon != weapon_index{} && PlayerCfg.HudMode == HudType::Standard)
 	{
 		inset.box_state = weapon_box_state::fading_out;
 		inset.fade_value = i2f(GR_FADE_LEVELS - 1);

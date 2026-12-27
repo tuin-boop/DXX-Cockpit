@@ -21,6 +21,7 @@ Use a 64-bit Windows PC with OpenGL 3.3 compatibility support. The optional medi
 | Hold Alt and move the mouse | Look around independently of steering. Release Alt to recenter and reset zoom. |
 | Hold Alt with the Vulcan selected (2) | Aim the underslung Vulcan turret with the mouse and use primary fire, even directly behind you. Available in single-player outside demos. |
 | Scroll wheel | Zoom in or out, including while looking at the instruments. |
+| O | Toggle rotating cockpit tips in single-player. The two amber strips show a control and its function. The game remembers your choice. |
 | Y | Switch the left monitor between weapons and radar. Dots are level with you. Triangles point up or down. |
 | U | Cycle the right monitor through weapons, rear view and your selected media. Missile launches temporarily take over this display. |
 | Hold Tab and move the mouse | Orbit the ship in third person. Tap Tab for the automap. |
@@ -30,6 +31,8 @@ Use a 64-bit Windows PC with OpenGL 3.3 compatibility support. The optional medi
 | Hold F briefly | Toggle the forward-facing ship light. |
 | Backtick | Open the single-player console. Tab lists commands. Cheats reset your score. |
 | Print Screen | Save a PNG in the screenshots folder. |
+
+Both monitors use a short CRT sweep when weapons, missiles or camera feeds change. With radar enabled, selecting the Vulcan briefly shows how to enter the turret camera.
 
 The seat responds to acceleration, braking, strafing and impacts. Switch to third person to see the engines fire under thrust. Missile exhaust lingers in the tunnels, Fusion bolts grow as you charge, and Spreadfire and Plasma hits cast blue and green light.
 

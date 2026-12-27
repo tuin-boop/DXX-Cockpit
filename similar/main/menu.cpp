@@ -2330,7 +2330,8 @@ void hud_config()
     DXX_MENUITEM(VERB, SLIDER, "Flashlight brightness", fx_torch, remaster::get(remaster::torch), 0, 10) \
     DXX_MENUITEM(VERB, CHECK, "Steam Audio (headphones)", fx_spatial, remaster::get(remaster::spatial)) \
     DXX_MENUITEM(VERB, CHECK, "Per-pixel lights", fx_pixel, remaster::get(remaster::pixel)) \
-    DXX_MENUITEM(VERB, SLIDER, "Textures 1x / 2x / 4x", fx_upscale, remaster::get(remaster::upscale), 0, 2)
+    DXX_MENUITEM(VERB, SLIDER, "Textures 1x / 2x / 4x", fx_upscale, remaster::get(remaster::upscale), 0, 2) \
+    DXX_MENUITEM(VERB, CHECK, "Cockpit tips (O)", fx_tips, remaster::get(remaster::ship_tips))
 struct remaster_items
 {
     enum { REMASTER_ROWS(ENUM) };

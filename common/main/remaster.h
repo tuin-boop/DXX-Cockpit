@@ -1,6 +1,6 @@
 #pragma once
 namespace remaster {
-enum option {relief,shine,edges,corners,haze,bloom,particles,doors,screen,glass,cloak,field,lean,seat,glare,reflections,wear,arcs,flashes,recoil,engine,shadows,shafts,dust,torch,spatial,pixel,upscale,count};
+enum option {relief,shine,edges,corners,haze,bloom,particles,doors,screen,glass,cloak,field,lean,seat,glare,reflections,wear,arcs,flashes,recoil,engine,shadows,shafts,dust,torch,spatial,pixel,upscale,ship_tips,count};
 int get(option);
 void set(option,int);
 void save();

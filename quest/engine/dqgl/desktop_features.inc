@@ -24,8 +24,8 @@ void dqvr_set_outside(int on){
 }
 }
 namespace remaster {
-static constexpr const char *names[]={"relief","shine","edges","corners","haze","bloom","particles","door_lights","screen_glare","canopy","cloak_transparency","shield","turn_lean","seat_motion","glare","reflections","wear","arcs","flashes","recoil","engine","shadows","shafts","dust","torch","spatial_audio","pixel_lighting","upscale"};
-static int values[count]={5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,1,1,2};
+static constexpr const char *names[]={"relief","shine","edges","corners","haze","bloom","particles","door_lights","screen_glare","canopy","cloak_transparency","shield","turn_lean","seat_motion","glare","reflections","wear","arcs","flashes","recoil","engine","shadows","shafts","dust","torch","spatial_audio","pixel_lighting","upscale","ship_tips"};
+static int values[count]={5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,1,1,2,1};
 static std::string path(){
     auto *p=SDL_GetBasePath();
     std::string file=p?p:"";SDL_free(p);return file+"remaster.ini";

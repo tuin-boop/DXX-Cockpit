@@ -13,6 +13,7 @@
  */
 
 #include <span>
+#include <string>
 #include <SDL.h>
 #include <SDL_mixer.h>
 #include <string.h>
@@ -529,6 +530,26 @@ void digi_win32_set_midi_volume( int mvolume )
 
 int digi_win32_play_midi_song( const char * filename, int loop )
 {
+    // Keep HMP playback on the same output as the game's sound effects.
+    // Use the system's GM instrument bank with the bundled FluidSynth.
+#if DXX_USE_SDLMIXER && SDL_MIXER_MAJOR_VERSION >= 2
+    if (filename && !CGameArg.SndDisableSdlMixer && Mix_QuerySpec(nullptr, nullptr, nullptr))
+    {
+        char root[MAX_PATH]{};
+        const auto length = GetSystemDirectoryA(root, MAX_PATH);
+        if (length && length < MAX_PATH)
+        {
+            const auto bank = std::string(root) + "/drivers/gm.dls";
+            SDL_SetHint("SDL_NATIVE_MUSIC", "0");
+            if (Mix_SetSoundFonts(bank.c_str()) && mix_play_file(filename, loop, nullptr) && Mix_PlayingMusic())
+            {
+                con_printf(CON_VERBOSE,"Playing %s through SDL_mixer",filename);
+                return 1;
+            }
+            con_printf(CON_VERBOSE,"SDL music failed for %s (%s), using Windows MIDI",filename,SDL_GetError());
+        }
+    }
+#endif
 	if (!already_playing)
 	{
 		hmp_reset();

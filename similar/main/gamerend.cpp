@@ -1003,12 +1003,23 @@ void game_render_frame_mono(const d_robot_info_array &Robot_info, const control_
         cockpit3d && Player_dead_state==player_dead_state::no && Endlevel_sequence==endlevel_sequence::off,
         {{f2fl(velocity.x),f2fl(velocity.y),f2fl(velocity.z)}},axes);
     cockpit_feed::lock_lamp=pi.homing_object_dist>=0 && (GameTime64&0x4000)?1.f:0.f;
-    const bool show_radar=monitor_visible(pi.Primary_weapon.get_active(),
+    bool after_primary_preview=false;
+    const auto primary=pi.Primary_weapon.get_active();
+    const unsigned laser_details=primary==primary_weapon_index::laser
+        ? (static_cast<unsigned>(pi.laser_level)<<1) | unsigned(+(pi.powerup_flags & player_flag::quad_lasers)!=0)
+        : 0;
+    const bool show_radar=monitor_visible(std::pair{primary,laser_details},
         cockpit3d && cockpit_feed::radar && !(Game_mode&GM_MULTI) &&
+        Endlevel_sequence==endlevel_sequence::off && Player_dead_state==player_dead_state::no,&after_primary_preview);
+    // Guided shares the homing key. Switching back can leave the underlying
+    // secondary index unchanged. A manual U switch cancels any preview.
+    static auto previous_right=cockpit_feed::right;
+    const bool show_aux=monitor_visible(std::pair{pi.Secondary_weapon.get_active(),wire::selected},
+        cockpit3d && cockpit_feed::right==previous_right && !wire::selected &&
+        cockpit_feed::right!=cockpit_feed::RightDisplay::weapons &&
         Endlevel_sequence==endlevel_sequence::off && Player_dead_state==player_dead_state::no);
-    const bool show_photo=monitor_visible(pi.Secondary_weapon.get_active(),
-        cockpit3d && cockpit_feed::right==cockpit_feed::RightDisplay::photo &&
-        Endlevel_sequence==endlevel_sequence::off && Player_dead_state==player_dead_state::no);
+    const bool preview_secondary=!show_aux && !wire::selected && cockpit_feed::right==previous_right;
+    previous_right=cockpit_feed::right;
     const bool orbit=cockpit3d && pyro::orbit && Player_dead_state==player_dead_state::no &&
         Endlevel_sequence==endlevel_sequence::off && !+(Game_mode & GM_MULTI);
     pyro::update_zoom(f2fl(FrameTime),cockpit3d && !orbit && Endlevel_sequence==endlevel_sequence::off);
@@ -1039,8 +1050,16 @@ void game_render_frame_mono(const d_robot_info_array &Robot_info, const control_
         if(!cockpit_feed::photo_available && cockpit_feed::right==cockpit_feed::RightDisplay::photo)
             cockpit_feed::right=cockpit_feed::RightDisplay::weapons;
         if(Endlevel_sequence==endlevel_sequence::off && Player_dead_state==player_dead_state::no){
-            draw_aux_camera(*grd_curcanv,ship,show_photo);
-            if(show_radar)draw_threat_scope(ship,axes);
+            static panel_switch left_screen,right_screen;
+            const auto right_signal=draw_aux_camera(*grd_curcanv,ship,preview_secondary);
+            const bool hint=after_primary_preview && primary==primary_weapon_index::vulcan;
+            if(show_radar)draw_threat_scope(ship,axes,hint);
+            const panel_signal left_signal=show_radar
+                ? panel_signal{hint?panel_source::hint:panel_source::radar}
+                : panel_signal{panel_source::weapon,static_cast<unsigned>(primary) | (laser_details<<8)};
+            left_screen.draw(left_signal,63,58);
+            right_screen.draw(right_signal,203,61);
+            if(!(Game_mode&GM_MULTI))draw_ship_tips();
         }
         pyro::cabin.capture(SWIDTH,SHEIGHT);
         pyro::drawing=true;

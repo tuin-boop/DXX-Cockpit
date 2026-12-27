@@ -10,10 +10,21 @@ Keep the executable, configuration, libraries and pyro.bin together.
 The game reads DESCENT.HOG and DESCENT.PIG from C:\Descent.
 Edit d1x.ini to change the data folder or remove -nojoystick to enable controllers.
 
+For original MIDI music, select Built-in/Addon music in Sound & Music.
+The game reads the songs from your DESCENT.HOG and uses the Windows
+General MIDI instrument bank through SDL_mixer, with native MIDI as a
+fallback. No separate soundtrack files are needed.
+
 In the full cockpit, hold either Alt key and move the mouse to look around.
 Release Alt to look straight ahead. The aiming reticle hides during free look.
 The Vulcan has its own turret view. Other weapons fire forward. F3 cycles cockpit layouts.
 Choose full cockpit to use the remastered lighting and Alt free look.
+
+Cockpit tips
+Press O in the single-player cockpit to turn tips on or off. The left
+energy strip shows the control and the right shows what it does. Tips
+appear for six seconds, then the gauges clear for four seconds. The
+setting is saved and can also be changed under Remastered effects.
 
 Laser firing styles
 Press Shift+1 to select your current laser and cycle firing styles, even
@@ -149,18 +160,19 @@ projectiles. Enable per-pixel lights for shadows and bump detail for shading
 from the mine lighting. Set any of the new sliders to zero to disable it.
 
 Cockpit monitors
+Both screens use a short CRT sweep when weapons or camera feeds change.
 Y toggles the left screen between radar and primary weapon information.
 With radar enabled, switching primary weapons shows the new weapon for
-1.5 seconds and then returns to the radar. Print Screen saves a PNG file
-in the screenshots folder.
+1.5 seconds. The Vulcan also shows an Alt camera tip for three seconds
+before radar returns. Print Screen saves a PNG in the screenshots folder.
 The single-player radar tracks robots within 200 game units, including
 through walls. Forward is up. Gold marks the nearest robot.
 Round dots are within 4 units of your height. Triangles point up for robots
 above you and down for robots below you, relative to your ship. BRG is clockwise
 bearing in degrees and RNG is distance. + and - indicate above and below.
 U cycles the right monitor from secondary weapons to rear camera to media
-and back. Changing secondary weapons while viewing media shows the
-new weapon and ammo for 1.5 seconds before media returns.
+and back. Changing secondary weapons during rear view or media playback
+shows the weapon and ammo for 1.5 seconds before the feed returns.
 Firing a concussion, homing,
 smart or mega missile switches to its forward camera until impact or expiry.
 The newest launch takes priority. The previous display returns afterward.

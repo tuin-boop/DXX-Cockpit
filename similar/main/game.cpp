@@ -2011,6 +2011,7 @@ window_event_result game_window::event_handler(const d_event &event)
 	auto result = window_event_result::ignored;
 
 	static fix64 tab_start=0;
+    static bool tips_down=false;
     static bool torch_down=false,torch_switched=false,torch_enabled=false;
     static fix64 torch_start=0;
     constexpr fix hold_time=F1_0/5;
@@ -2038,7 +2039,7 @@ window_event_result game_window::event_handler(const d_event &event)
 		case event_type::window_deactivated:
             pyro::play_media(false,0);
             pyro::reset();
-            cockpit_feed::u_down=cockpit_feed::y_down=false;
+            tips_down=cockpit_feed::u_down=cockpit_feed::y_down=false;
             pyro::tab_down=pyro::orbit=false;
             torch_down=torch_switched=false;remaster::flashlight=false;
 			if (!((+(Game_mode & GM_MULTI) && (Newdemo_state != ND_STATE_PLAYBACK)) && Endlevel_sequence == endlevel_sequence::off) )
@@ -2086,6 +2087,7 @@ window_event_result game_window::event_handler(const d_event &event)
                 if((released==KEY_LALT && !keyd_pressed[KEY_RALT]) ||
                    (released==KEY_RALT && !keyd_pressed[KEY_LALT]))
                     pyro::zoom_steps=0;
+                if(released==KEY_O)tips_down=false;
                 if(released==KEY_U)cockpit_feed::u_down=false;
                 if(released==KEY_Y)cockpit_feed::y_down=false;
             }
@@ -2142,6 +2144,15 @@ window_event_result game_window::event_handler(const d_event &event)
                         (event_key_get(event)==KEY_F || alt) && remaster::get(remaster::torch)>0){
                         if(!torch_down)torch_start=timer_query();
                         torch_down=true;
+                        return window_event_result::handled;
+                    }
+                    if(raw==KEY_O && event.type==event_type::key_command && event_key_get(event)==KEY_O &&
+                       !(Game_mode&GM_MULTI) && !wire::active() && !pyro::orbit && !pyro::gunner()){
+                        if(!tips_down){
+                            tips_down=true;
+                            remaster::set(remaster::ship_tips,!remaster::get(remaster::ship_tips));
+                            remaster::save();
+                        }
                         return window_event_result::handled;
                     }
                     if(raw==KEY_U || raw==KEY_Y){

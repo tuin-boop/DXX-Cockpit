@@ -10,11 +10,11 @@ static void draw_guided_display()
     glBegin(GL_QUADS);
     color(0x030f12);rect(203,151,61,43);
     color(0x0d393e);rect(224,154,.25f,36);rect(227,164,32,.25f);
-    color(0x84ffcc);label(227,156,"GUIDED",1.16f);
-    color(0x66c6cd);label(227,166,"MISSILE",.85f);label(227,186,"7  SWITCH",.75f);
+    color(0x84ffcc);hud_text(243,155,33,7,"GUIDED");
+    color(0x66c6cd);hud_text(243,165,33,6,"MISSILE");hud_text(243,185,33,5.5f,"7  SWITCH");
     char count[10];
     std::snprintf(count,sizeof(count),"%02d",wire::ammo);
-    color(0xffbf55);label(227,174,count,1.75f);
+    color(0xffbf55);hud_text(234,174,15,9,count);
     for(int i=0;i<wire::capacity;++i){
         color(i<wire::ammo?0x89ffe6:0x224243);rect(244+(i%5)*3,174+(i/5)*5,2,4);
     }
