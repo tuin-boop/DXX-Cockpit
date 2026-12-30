@@ -14,6 +14,32 @@ Fly the Pyro-GX in the original **Descent** from a 3D cockpit on a Windows PC. L
 
 Use a 64-bit Windows PC with OpenGL 3.3 compatibility support. The optional media player also needs the Vulkan loader supplied by graphics drivers.
 
+## Music volume
+
+Under **Options → Sound Effects & Music**, use Left and Right for fine adjustments in steps of 1/128. Space raises the volume ten steps and Backspace lowers it ten steps. The slider shows the percentage and keeps your previous setting.
+
+## Single-player respawns
+
+The ship counter shows spare lives. Each single-player respawn uses one.
+With no spares left, the next fatal hit ends the game. Collect extra-life
+pickups or earn another ship every 50,000 points.
+
+You respawn at the entrance with your weapons, ammo, upgrades, keys, score
+and rescued hostages. The level stays as you left it. You get 100 shields,
+at least 100 energy and three seconds of protection. If the reactor is
+down, respawning restarts the escape countdown with at least two minutes left.
+
+## Robot Archive
+Choose Robot Archive from the main menu to inspect the 3D models in your
+Descent data files. The full game includes 24 entries, including both bosses.
+Use Left/Right, the mouse wheel or Prev/Next to browse. Drag with the left
+mouse button or use WASD to rotate. Space toggles automatic rotation.
+R resets the view. Escape or right-click returns to the main menu.
+
+The archive uses the game's base shield and score values. Field reports
+and pilot notes draw on the original PTMC briefings and Insectoid's
+Descent robot guide at https://www.budwin.net/insectoid/dos/descent/d1robots.html
+
 ## Flying from the cockpit
 
 | Control | Action |
@@ -22,8 +48,8 @@ Use a 64-bit Windows PC with OpenGL 3.3 compatibility support. The optional medi
 | Hold Alt with the Vulcan selected (2) | Aim the underslung Vulcan turret with the mouse and use primary fire, even directly behind you. Available in single-player outside demos. |
 | Scroll wheel | Zoom in or out, including while looking at the instruments. |
 | O | Toggle rotating cockpit tips in single-player. The two amber strips show a control and its function. The game remembers your choice. |
-| Y | Switch the left monitor between weapons and radar. Dots are level with you. Triangles point up or down. |
-| U | Cycle the right monitor through weapons, rear view and your selected media. Missile launches temporarily take over this display. |
+| Y | Cycle the left monitor. Starts on radar. |
+| U | Cycle the right monitor. Starts on secondary weapons. |
 | Hold Tab and move the mouse | Orbit the ship in third person. Tap Tab for the automap. |
 | Shift+1 | Select lasers and cycle volleys, alternating pairs (quad only) and single barrels. Works while firing in single-player. |
 | 7 | Switch between homing and guided missiles. Use secondary fire to launch, then steer with the mouse. Press 7 again in flight to release guidance. |
@@ -31,6 +57,10 @@ Use a 64-bit Windows PC with OpenGL 3.3 compatibility support. The optional medi
 | Hold F briefly | Toggle the forward-facing ship light. |
 | Backtick | Open the single-player console. Tab lists commands. Cheats reset your score. |
 | Print Screen | Save a PNG in the screenshots folder. |
+
+Both screens independently cycle through **radar, enemy info, primary weapons, secondary weapons, rear view, media and missile camera**. Choose different modes or mirror one feed. Unavailable media is skipped. Radar and enemy info are single-player features. Enemy info follows the last robot you damaged, showing its rotating model, threat estimate, shields and armament.
+
+Select missile camera on either screen to reserve it for launches. If neither screen is reserved, a missile temporarily takes over the right screen. Press U to override the automatic camera.
 
 Both monitors use a short CRT sweep when weapons, missiles or camera feeds change. With radar enabled, selecting the Vulcan briefly shows how to enter the turret camera.
 

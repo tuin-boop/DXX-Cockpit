@@ -1954,6 +1954,9 @@ bool cockpit_wheel(float steps);
 bool cockpit_wheel(float steps)
 {
     using namespace dsx;
+#if DXX_BUILD_DESCENT == 1 && DXX_USE_OGL && !defined(DXX_DESCENTQUEST)
+    if(!Game_wind && robot_archive_wheel(steps))return true;
+#endif
     if(!Game_wind || window_get_front()!=Game_wind || pyro::tab_down || Rear_view ||
        PlayerCfg.CockpitMode[1]!=cockpit_mode_t::full_cockpit || Viewer!=ConsoleObject ||
        Player_dead_state!=player_dead_state::no || Endlevel_sequence!=endlevel_sequence::off ||
@@ -1967,6 +1970,7 @@ namespace dsx {
 game_window *game_setup()
 {
     wire::clear_camera();
+    cockpit_feed::tracking=false;
     wire::preview_until=0;
     pyro::reset_zoom();
     pyro::reset();
@@ -2161,15 +2165,12 @@ window_event_result game_window::event_handler(const d_event &event)
                         else if(event_key_get(event)!=raw) return ReadControls(LevelSharedRobotInfoState, event, Controls);
                         else if(!down){
                             down=true;
-                            if(raw==KEY_Y) cockpit_feed::radar=!cockpit_feed::radar;
-                            else {
+                            const bool right=raw==KEY_U;
+                            auto &mode=right?cockpit_feed::right:cockpit_feed::left;
+                            cockpit_feed::cycle(mode,+(Game_mode&GM_MULTI));
+                            if(right){
                                 wire::preview_until=0;
-                                using cockpit_feed::RightDisplay;
-                                auto &mode=cockpit_feed::right;
-                                if(mode==RightDisplay::weapons)mode=RightDisplay::rear;
-                                else if(mode==RightDisplay::rear && cockpit_feed::photo_available)mode=RightDisplay::photo;
-                                else mode=RightDisplay::weapons;
-                                cockpit_feed::tracking=false;
+                                cockpit_feed::auto_missile=false;
                             }
                         }
                         return window_event_result::handled;

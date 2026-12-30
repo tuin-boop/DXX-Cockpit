@@ -1543,6 +1543,11 @@ int apply_damage_to_robot(const d_robot_info_array &Robot_info, const vmobjptrid
 #endif
 
 	robot->shields -= damage;
+    // Both direct hits and splash damage pass through here. Never retain a
+    // pointer to an object slot after its robot has been destroyed.
+    if(damage>0 && killer_objnum==get_local_player().objnum && !(Game_mode&GM_MULTI)){
+        cockpit_feed::enemy={robot,robot->signature,static_cast<unsigned>(get_robot_id(robot)),true};
+    }
 
 #if DXX_BUILD_DESCENT == 2
 	//	Do unspeakable hacks to make sure player doesn't die after killing boss.  Or before, sort of.

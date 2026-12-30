@@ -2404,6 +2404,8 @@ void do_missile_firing(const secondary_weapon_index weapon, const vmobjptridx_t 
             cockpit_feed::missile=objnum.get_unchecked_index();
             cockpit_feed::signature=objnum->signature;
             cockpit_feed::tracking=true;
+            cockpit_feed::auto_missile=cockpit_feed::left!=cockpit_feed::Display::missile &&
+                cockpit_feed::right!=cockpit_feed::Display::missile;
         }
 		/* Toggle between the left and right missile guns.
 		 */

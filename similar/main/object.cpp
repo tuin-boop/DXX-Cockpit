@@ -2713,6 +2713,9 @@ static window_event_result object_move_all(const d_level_shared_robot_info_state
 	if (std::cmp_greater(Highest_object_index, +MAX_USED_OBJECTS))
 		free_object_slots(MAX_USED_OBJECTS);		//	Free all possible object slots.
 
+	// Handle fatal hits between physics steps, before the death camera drops gear.
+	if ((ConsoleObject->flags & OF_SHOULD_BE_DEAD) && can_respawn_with_gear())
+		result = DoPlayerDead();
 	obj_delete_all_that_should_be_dead();
 
 #if defined(DXX_DESCENTQUEST)

@@ -35,6 +35,7 @@ COPYRIGHT 1993-1999 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 #include "pstypes.h"
 #include "game.h"
 #include "songs.h"
+#include "music_volume.h"
 #include "kconfig.h"
 #include "palette.h"
 #include "digi.h"
@@ -79,6 +80,12 @@ Cfg GameCfg;
 #endif
 #define DigiVolumeStr "DigiVolume"
 #define MusicVolumeStr "MusicVolume"
+#if defined(DXX_DESCENTQUEST)
+#define DXX_MUSIC_CFG(V) V(MusicVolumeStr, CGameCfg.MusicVolume)
+#else
+#define MusicFineStr "MusicVolume128"
+#define DXX_MUSIC_CFG(V) V(MusicVolumeStr, (CGameCfg.MusicVolume + music_gain::legacy_step/2) / music_gain::legacy_step) V(MusicFineStr, CGameCfg.MusicVolume)
+#endif
 #define ReverseStereoStr "ReverseStereo"
 #define OrigTrackOrderStr "OrigTrackOrder"
 #define MusicTypeStr "MusicType"
@@ -136,7 +143,7 @@ namespace {
 
 #define DXX_DESCENT_CFG_TEXT(VERB_d,VERB_s)	\
 	VERB_d(DigiVolumeStr, CGameCfg.DigiVolume)	\
-	VERB_d(MusicVolumeStr, CGameCfg.MusicVolume)	\
+	DXX_MUSIC_CFG(VERB_d)	\
 	VERB_d(ReverseStereoStr, CGameCfg.ReverseStereo)	\
 	VERB_d(OrigTrackOrderStr, CGameCfg.OrigTrackOrder)	\
 	VERB_d(MusicTypeStr, underlying_value(CGameCfg.MusicType))	\
@@ -255,7 +262,10 @@ void ReadConfigFile(CCfg &CGameCfg, Cfg &GameCfg)
 {
 	// set defaults
 	CGameCfg.DigiVolume = 8;
-	CGameCfg.MusicVolume = 8;
+	CGameCfg.MusicVolume = music_gain::full;
+#if !defined(DXX_DESCENTQUEST)
+    bool fine_volume_read=false;
+#endif
 	CGameCfg.ReverseStereo = false;
 	CGameCfg.OrigTrackOrder = false;
 #if DXX_USE_SDL_REDBOOK_AUDIO && defined(__APPLE__) && defined(__MACH__)
@@ -331,12 +341,26 @@ void ReadConfigFile(CCfg &CGameCfg, Cfg &GameCfg)
 				if (const auto v = *r; v < DXX_DESCENTQUEST_VOLUME_LIMIT)
 					CGameCfg.DigiVolume = v;
 		}
-		else if (compare_nonterminated_name(name, MusicVolumeStr))
-		{
-			if (const auto r = convert_integer<uint8_t>(value))
-				if (const auto v = *r; v < DXX_DESCENTQUEST_VOLUME_LIMIT)
-					CGameCfg.MusicVolume = v;
-		}
+#if !defined(DXX_DESCENTQUEST)
+        else if (compare_nonterminated_name(name, MusicFineStr))
+        {
+            if (const auto v=convert_integer<uint8_t>(value); v && *v<=music_gain::full){
+                CGameCfg.MusicVolume=*v;
+                fine_volume_read=true;
+            }
+        }
+        else if (!fine_volume_read && compare_nonterminated_name(name, MusicVolumeStr))
+        {
+            if (const auto v=convert_integer<uint8_t>(value); v && *v<=8)
+                CGameCfg.MusicVolume=*v*music_gain::legacy_step;
+        }
+#else
+        else if (compare_nonterminated_name(name, MusicVolumeStr))
+        {
+            if (const auto v=convert_integer<uint8_t>(value); v && *v<DXX_DESCENTQUEST_VOLUME_LIMIT)
+                CGameCfg.MusicVolume=*v;
+        }
+#endif
 		else if (compare_nonterminated_name(name, ReverseStereoStr))
 			convert_integer(CGameCfg.ReverseStereo, value);
 		else if (compare_nonterminated_name(name, OrigTrackOrderStr))

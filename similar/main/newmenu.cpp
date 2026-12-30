@@ -143,7 +143,8 @@ static int descentquest_slider_knob_x(const int x1, const int x2, const int valu
 	const int v = std::clamp(value, min_value, max_value) - min_value;
 	return x1 + static_cast<int>((static_cast<long>(v) * (x2 - x1) * 2 + span) / (2L * span));
 }
-static int descentquest_slider_value_at(const int px, const int x1, const int x2, const int min_value, const int max_value)
+#endif
+static int slider_value_at(const int px, const int x1, const int x2, const int min_value, const int max_value)
 {
 	const int span = max_value - min_value;
 	if (span <= 0 || x2 <= x1)
@@ -151,12 +152,14 @@ static int descentquest_slider_value_at(const int px, const int x1, const int x2
 	const int along = std::clamp(px, x1, x2) - x1;
 	return min_value + static_cast<int>((static_cast<long>(along) * span * 2 + (x2 - x1)) / (2L * (x2 - x1)));
 }
-#endif
 
 static void prepare_slider_text(std::array<char, NM_MAX_TEXT_LEN + 1> &text, const std::size_t offset, std::size_t steps)
 {
 #if defined(DXX_DESCENTQUEST)
 	steps = descentquest_slider_cells(steps);
+#else
+    // A continuous slider still fits on the original low-resolution menu.
+    if(steps>32)steps=13;
 #endif
 	/* 3 = (1 for SLIDER_LEFT) + (1 for SLIDER_RIGHT) + (1 null) */
 	constexpr std::size_t reserved_space = 3;
@@ -625,8 +628,19 @@ static void draw_item(grs_canvas &canvas, const grs_font &cv_font, newmenu_item 
 				saved_text[descentquest_slider_marker(item.value, slider.min_value, slider.max_value) + 1 + strlen(item.text) + 1] = SLIDER_MARKER[0];
 			descentquest_nm_slider(canvas, cv_font, item.w, item.x, item.y - (line_spacing * scroll_offset), saved_text.data(), item.value, slider.min_value, slider.max_value, is_current);
 #else
-			saved_text[item.value + 1 + strlen(item.text) + 1] = SLIDER_MARKER[0];
-			nm_string_slider(canvas, cv_font, item.w, item.x, item.y - (line_spacing * scroll_offset), saved_text.data());
+            const int span=slider.max_value-slider.min_value;
+            const int offset=item.value-slider.min_value;
+            const int y=item.y-line_spacing*scroll_offset;
+            if(span<32)saved_text[i+1+offset]=SLIDER_MARKER[0];
+            nm_string_slider(canvas,cv_font,item.w,item.x,y,saved_text.data());
+            if(span>=32 && saved_text[0]){
+                const int width=gr_get_string_size(cv_font,saved_text.data()+i).width;
+                const int left=gr_get_string_size(cv_font,SLIDER_LEFT).width;
+                const int right=gr_get_string_size(cv_font,SLIDER_RIGHT).width;
+                const int marker=gr_get_string_size(cv_font,SLIDER_MARKER).width;
+                const int track=std::max(0,width-left-right-marker);
+                gr_string(canvas,cv_font,item.x+item.w-width+left+(offset*track+span/2)/span,y,SLIDER_MARKER);
+            }
 #endif
 		}
 			break;
@@ -1128,14 +1142,8 @@ static window_event_result newmenu_mouse(const d_event &event, newmenu *menu, co
 								if (
 									(mx > x1 && mx < x1 + sleft_width && (new_value = slider.min_value, true)) ||
 									(mx < x2 && mx > x2 - sright_width && (new_value = slider.max_value, true)) ||
-#if defined(DXX_DESCENTQUEST)
-									/* (Build 105) The track is longer than one piece a value
-									 * now. (December 16) The value whose knob is nearest, the
-									 * lowest at the track's start and the highest at its end. */
-									(mx > x1 + sleft_width && mx < x2 - sright_width - sleft_width && (new_value = descentquest_slider_value_at(mx, x1 + sleft_width, x1 + slider_width - sright_width - 1, slider.min_value, slider.max_value), true))
-#else
-									(mx > x1 + sleft_width && mx < x2 - sright_width - sleft_width && (new_value = (mx - x1 - sleft_width) / ((slider_width - sleft_width - sright_width) / (slider.max_value - slider.min_value + 1)), true))
-#endif
+                                    (mx>=x1+sleft_width && mx<=x1+slider_width &&
+                                     (new_value=slider_value_at(mx,x1+sleft_width,x1+slider_width-sright_width-1,slider.min_value,slider.max_value),true))
 								)
 									if (citem.value != new_value)
 									{
@@ -1755,7 +1763,7 @@ static void descentquest_mouse_moved(newmenu &menu, const d_event &event)
 					const int sright_width = static_cast<int>(gr_get_string_size(*canvas.cv_font, SLIDER_RIGHT).width);
 					const int x1 = canvas.cv_bitmap.bm_x + citem.x + citem.w - slider_width + sleft_width;
 					const int track = std::max(slider_width - sleft_width - sright_width, 1);
-					const int value = descentquest_slider_value_at(mx, x1, x1 + track - 1, slider.min_value, slider.max_value);
+					const int value = slider_value_at(mx, x1, x1 + track - 1, slider.min_value, slider.max_value);
 					if (citem.value != value)
 					{
 						citem.value = value;

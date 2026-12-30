@@ -51,6 +51,7 @@ extern void show_menus(void);
 namespace dsx {
 // returns number of item chosen
 extern int DoMenu();
+bool robot_archive_wheel(float steps);
 }
 #endif
 extern void do_options_menu();

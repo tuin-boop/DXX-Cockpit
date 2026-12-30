@@ -1,4 +1,5 @@
 #include "mpv/render.h"
+#include "music_volume.h"
 #include <algorithm>
 #include <cmath>
 #include <memory>
@@ -167,7 +168,7 @@ void play_media(bool active,int volume){
     auto &p=*current;
     if(active && p.volume!=volume){
         p.volume=volume;
-        double level=std::clamp(volume*10.,0.,80.);
+        double level=std::clamp(volume*80./music_gain::full,0.,80.);
         api.set_property(p.handle,"volume",MPV_FORMAT_DOUBLE,&level);
     }
     if(active==p.playing)return;

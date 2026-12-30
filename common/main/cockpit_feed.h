@@ -2,10 +2,24 @@
 #include "objnum.h"
 #include <algorithm>
 namespace cockpit_feed {
-enum class RightDisplay { weapons, rear, photo };
-inline RightDisplay right=RightDisplay::weapons;
-inline bool photo_available=false;
-inline bool radar=true, u_down=false, y_down=false;
+enum class Display { radar, enemy, primary, secondary, rear, media, missile };
+inline Display left=Display::radar,right=Display::secondary;
+inline bool photo_available=false,auto_missile=false;
+inline void cycle(Display &mode,bool multiplayer){
+    do {
+        mode=mode==Display::missile?Display::radar:static_cast<Display>(static_cast<unsigned>(mode)+1);
+    } while((mode==Display::media && !photo_available) ||
+            (multiplayer && (mode==Display::enemy || mode==Display::radar)));
+}
+inline bool u_down=false, y_down=false;
+struct enemy_contact {
+    objnum_t number{};
+    object_signature_t signature{};
+    unsigned type{};
+    bool acquired=false, destroyed=false;
+    int64_t clear_at=0;
+};
+inline enemy_contact enemy{};
 inline objnum_t missile{};
 inline object_signature_t signature{};
 inline bool tracking=false;

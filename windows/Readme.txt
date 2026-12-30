@@ -10,6 +10,20 @@ Keep the executable, configuration, libraries and pyro.bin together.
 The game reads DESCENT.HOG and DESCENT.PIG from C:\Descent.
 Edit d1x.ini to change the data folder or remove -nojoystick to enable controllers.
 
+The ship counter shows spare lives. Each single-player respawn uses one.
+With no spares left, the next fatal hit ends the game. Collect extra-life
+pickups or earn another ship every 50,000 points.
+
+You respawn at the entrance with your weapons, ammo, upgrades, keys, score
+and rescued hostages. The level stays as you left it. You get 100 shields,
+at least 100 energy and three seconds of protection. If the reactor is
+down, respawning restarts the escape countdown with at least two minutes left.
+
+In Sound Effects & Music, the music slider shows a percentage. Use Left
+and Right for fine adjustments (1/128 of full volume), Space to raise it
+ten steps and Backspace to lower it ten steps. Previous volume settings
+carry over automatically. Cockpit media follows the same slider.
+
 For original MIDI music, select Built-in/Addon music in Sound & Music.
 The game reads the songs from your DESCENT.HOG and uses the Windows
 General MIDI instrument bank through SDL_mixer, with native MIDI as a
@@ -19,6 +33,17 @@ In the full cockpit, hold either Alt key and move the mouse to look around.
 Release Alt to look straight ahead. The aiming reticle hides during free look.
 The Vulcan has its own turret view. Other weapons fire forward. F3 cycles cockpit layouts.
 Choose full cockpit to use the remastered lighting and Alt free look.
+
+Robot Archive
+Choose Robot Archive from the main menu to inspect the 3D models in your
+Descent data files. The full game includes 24 entries, including both bosses.
+Use Left/Right, the mouse wheel or Prev/Next to browse. Drag with the left
+mouse button or use WASD to rotate. Space toggles automatic rotation.
+R resets the view. Escape or right-click returns to the main menu.
+
+The archive uses the game's base shield and score values. Field reports
+and pilot notes draw on the original PTMC briefings and Insectoid's
+Descent robot guide at https://www.budwin.net/insectoid/dos/descent/d1robots.html
 
 Cockpit tips
 Press O in the single-player cockpit to turn tips on or off. The left
@@ -39,8 +64,8 @@ Guided missiles
 In single-player, each homing missile pickup or four-pack has a 50% chance
 to become a guided pickup. Look for a silver missile with a red nose and
 blue bands. You can carry 10 guided missiles separately from homing ammo.
-Press 7 to switch between homing and guided missiles. The right monitor
-shows the selected guided missile and ammo. Launch with secondary fire.
+Press 7 to switch between homing and guided missiles. The secondary weapon
+display shows the selected guided missile and ammo. Launch with secondary fire.
 Steer with the mouse or your normal turning controls. The camera returns
 when the missile hits or expires after 12 seconds. Press 7 during flight
 to return early and let the missile continue straight. Your ship can still
@@ -69,7 +94,7 @@ Choose a local PNG, MP4, WebM or MP3. One file fills the media slot.
 Landscape photos and videos fill the monitor with a centered crop.
 PNG files can be up to 8192 per side and 32 MP. Transparency is supported.
 An MP3 displays its filename, elapsed time and progress. Long names scroll.
-Media loops. U pauses playback when switching away and resumes it on return.
+Media loops. Playback pauses when neither screen has media selected.
 Use the Music volume slider for playback. Media with audio pauses the
 level soundtrack. Silent video without an audio track leaves it playing.
 The selected path is saved in cockpit-photo.txt. If the file moves, choose
@@ -161,8 +186,15 @@ from the mine lighting. Set any of the new sliders to zero to disable it.
 
 Cockpit monitors
 Both screens use a short CRT sweep when weapons or camera feeds change.
-Y toggles the left screen between radar and primary weapon information.
-With radar enabled, switching primary weapons shows the new weapon for
+Y cycles the left monitor and U cycles the right. Both independently cycle
+through radar, enemy info, primary weapons, secondary weapons, rear view,
+media and missile camera. You can mirror the same mode on both screens.
+Media is skipped if unavailable. Radar and enemy info are single-player only.
+In single-player, enemy info tracks the last robot you damaged. It shows
+a rotating 3D model, an estimated threat rating, live shields and armament.
+Destroyed targets stay visible for three seconds. Hits never change the
+selected display. Switch to enemy info after a hit to inspect your target.
+With radar on the left, switching primary weapons previews the weapon for
 1.5 seconds. The Vulcan also shows an Alt camera tip for three seconds
 before radar returns. Print Screen saves a PNG in the screenshots folder.
 The single-player radar tracks robots within 200 game units, including
@@ -170,13 +202,15 @@ through walls. Forward is up. Gold marks the nearest robot.
 Round dots are within 4 units of your height. Triangles point up for robots
 above you and down for robots below you, relative to your ship. BRG is clockwise
 bearing in degrees and RNG is distance. + and - indicate above and below.
-U cycles the right monitor from secondary weapons to rear camera to media
-and back. Changing secondary weapons during rear view or media playback
-shows the weapon and ammo for 1.5 seconds before the feed returns.
-Firing a concussion, homing,
-smart or mega missile switches to its forward camera until impact or expiry.
-The newest launch takes priority. The previous display returns afterward.
-U can override a missile feed. Proximity mines do not activate the camera.
+When a weapon display is already selected on either monitor, it updates
+in place. Otherwise the right monitor can briefly preview secondary weapons
+over rear view, media or radar. A manual screen change cancels its preview.
+
+Select missile camera to reserve either screen for tracking. It shows
+STANDBY between launches. If neither screen is reserved, a missile takes
+over the right monitor until impact or expiry. Press U to override this.
+Concussion, homing, smart and mega missiles support tracking. The newest
+launch takes priority. Proximity mines do not activate the camera.
 
 Laser hits cause a short vibration. Nearby rocket explosions cause a stronger
 shake that scales with blast damage. Seat motion controls the intensity.

@@ -87,6 +87,7 @@ window_event_result PlayerFinishedLevel(
 	);
 
 // called when the player has died
+bool can_respawn_with_gear();
 window_event_result DoPlayerDead(void);
 
 #if DXX_BUILD_DESCENT == 1

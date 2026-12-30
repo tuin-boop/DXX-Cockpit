@@ -3,7 +3,7 @@ namespace {
 // Preview the real gauge (including ammo).
 // Game time keeps the preview paused with the simulation.
 template<typename Weapon>
-static bool monitor_visible(Weapon weapon,bool enabled,bool *after_preview=nullptr)
+static bool weapon_preview(Weapon weapon,bool enabled,bool *after_preview=nullptr)
 {
     static auto previous=weapon;
     static fix64 last=GameTime64,until=0;
@@ -15,14 +15,11 @@ static bool monitor_visible(Weapon weapon,bool enabled,bool *after_preview=nullp
     last=GameTime64;
     if(after_preview)
         *after_preview=until!=0 && GameTime64>=until && GameTime64-until<3*F1_0;
-    return enabled && GameTime64>=until;
+    return enabled && GameTime64<until;
 }
 
+#include "panel_font.inc"
 namespace instrument {
-    auto color=[](unsigned rgb){glColor3ub(rgb>>16,rgb>>8,rgb);};
-    auto rect=[](float x,float y,float w,float h){
-        glVertex2f(x,y);glVertex2f(x+w,y);glVertex2f(x+w,y+h);glVertex2f(x,y+h);
-    };
     auto label=[](float x,float y,const char *str,float size=.52f){
         // Three by five phosphor glyphs, high bit first.
         static constexpr unsigned glyphs[]={
@@ -37,41 +34,6 @@ namespace instrument {
         }
     };
 
-    // Render the live HUD font in panel coordinates inside the current quad batch.
-    static void hud_text(float cx,float y,float max_width,float height,const char *text)
-    {
-        const auto &font=*GAME_FONT;
-        const bool prop=font.ft_flags&FT_PROPORTIONAL;
-        const bool colored=font.ft_flags&FT_COLOR;
-        auto width=[&](unsigned char ch)->unsigned{
-            if(ch<font.ft_minchar || ch>font.ft_maxchar)return font.ft_w/2;
-            return prop?font.ft_widths[ch-font.ft_minchar]:font.ft_w;
-        };
-        unsigned total=0;
-        for(auto p=text;*p;++p)total+=width(*p);
-        if(!total || !font.ft_h)return;
-        const float sy=height/font.ft_h,sx=std::min(sy,max_width/total);
-        float x=cx-total*sx*.5f;
-        for(auto p=text;*p;++p){
-            const unsigned char ch=*p;
-            const unsigned w=width(ch);
-            if(ch>=font.ft_minchar && ch<=font.ft_maxchar && ch!=' '){
-                const unsigned idx=ch-font.ft_minchar,stride=colored?w:(w+7)/8;
-                const auto data=prop?font.ft_chars[idx]:font.ft_data+idx*stride*font.ft_h;
-                for(unsigned row=0;row<font.ft_h;++row){
-                    const auto line=data+row*stride;
-                    auto lit=[&](unsigned col){return colored?line[col]!=255:(line[col/8]&(128u>>(col%8)))!=0;};
-                    for(unsigned col=0;col<w;){
-                        if(!lit(col)){++col;continue;}
-                        const auto start=col;
-                        while(col<w && lit(col))++col;
-                        rect(x+start*sx,y+row*sy,(col-start)*sx,sy);
-                    }
-                }
-            }
-            x+=w*sx;
-        }
-    }
 }
 #include "guided_display.inc"
 static void draw_gun_sight(unsigned ammo,bool missile=false)
@@ -202,7 +164,7 @@ static void draw_ship_tips()
     static constexpr tip tips[]={
         {"PRESS O","HIDE TIPS"},
         {"HOLD ALT","LOOK AROUND"},
-        {"PRESS Y","RADAR"},
+        {"PRESS Y","LEFT SCREEN"},
         {"PRESS U","RIGHT SCREEN"},
         {"HOLD H","ENERGY TO SHIELDS"},
         {"HOLD TAB","ORBIT SHIP"},
@@ -285,7 +247,7 @@ static void draw_vulcan_prompt()
 
 // Identify the actual image on the glass, including automatic previews and
 // consecutive missiles. Animation frames and ammo changes are the same feed.
-enum class panel_source { weapon, radar, hint, guided, rear, media, missile };
+enum class panel_source { weapon, secondary, radar, hint, guided, rear, media, missile, standby, enemy, scanning };
 struct panel_signal {
     panel_source source;
     unsigned id=0;
@@ -353,6 +315,8 @@ struct panel_switch {
     }
 };
 
+#include "enemy_monitor.inc"
+
 static void draw_threat_scope(const object &ship,const float *axes,bool hint)
 {
     using namespace instrument;
@@ -372,32 +336,12 @@ static void draw_threat_scope(const object &ship,const float *axes,bool hint)
     glPopAttrib();
 }
 
-static panel_signal draw_aux_camera(grs_canvas &canvas,const object &ship,bool preview_secondary)
+static void draw_camera(grs_canvas &canvas,const object *camera,bool missile)
 {
-    namespace feed=cockpit_feed;
-    const object *camera=&ship;
-    if(feed::tracking){
-        const auto rocket=LevelUniqueObjectState.Objects.vcptr(feed::missile);
-        if(rocket->type==object_type::OBJ_WEAPON && rocket->signature==feed::signature &&
-           !(rocket->flags&(OF_SHOULD_BE_DEAD|OF_EXPLODING)) && rocket->lifeleft>0 &&
-           rocket->ctype.laser_info.parent_signature==ship.signature &&
-           rocket->ctype.laser_info.parent_num==get_local_player().objnum)
-            camera=&*rocket;
-        else feed::tracking=false;
-    }
-    if(!feed::tracking && wire::selected && (feed::right==feed::RightDisplay::weapons ||
-        GameTime64<wire::preview_until)){draw_guided_display();return {panel_source::guided};}
-    if(!feed::tracking && (preview_secondary || feed::right!=feed::RightDisplay::rear)){
-        if(!preview_secondary && feed::right==feed::RightDisplay::photo){
-            pyro::cabin.draw_photo();
-            return {panel_source::media};
-        }
-        return {panel_source::weapon,static_cast<unsigned>(ship.ctype.player_info.Secondary_weapon.get_active())};
-    }
     const auto saved=Viewer;
     const auto old_rear=Rear_view;
     Viewer=camera;
-    Rear_view=!feed::tracking;
+    Rear_view=!missile;
     grs_subcanvas monitor;
     const int x=SWIDTH*203/320,y=SHEIGHT*151/200,w=SWIDTH*61/320,h=SHEIGHT*43/200;
     gr_init_sub_canvas(monitor,canvas,x,y,w,h);
@@ -408,11 +352,10 @@ static panel_signal draw_aux_camera(grs_canvas &canvas,const object &ship,bool p
     window_rendered_data window;
     render_frame(monitor,Newdemo_state==ND_STATE_RECORDING?-1:0,window);
     gr_set_fontcolor(monitor,BM_XRGB(0,31,0),TRANSPARENCY_COLOR);
-    gr_string(monitor,*GAME_FONT,0x8000,FSPACY(2),feed::tracking?"MISSILE":"REAR");
+    gr_string(monitor,*GAME_FONT,0x8000,FSPACY(2),missile?"MISSILE":"REAR");
     gr_set_current_canvas(canvas);
     glPopAttrib();
     Viewer=saved;Rear_view=old_rear;
-    if(feed::tracking)return {panel_source::missile,static_cast<unsigned>(feed::signature)};
-    return {panel_source::rear};
 }
+#include "panel_router.inc"
 }

@@ -352,7 +352,8 @@ bool set_photo(const std::string &path)
     out.close();
     if(!out)return false;
     cabin.photoDirty=true;
-    cockpit_feed::right=path=="off"?cockpit_feed::RightDisplay::weapons:cockpit_feed::RightDisplay::photo;
+    if(path!="off" && cockpit_feed::left!=cockpit_feed::Display::media)
+        cockpit_feed::right=cockpit_feed::Display::media;
     return true;
 }
 }

@@ -60,9 +60,11 @@ COPYRIGHT 1993-1999 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 #include "kconfig.h"
 #include "credits.h"
 #include "polyobj.h"
+#include "robot.h"
 #include "state.h"
 #include "mission.h"
 #include "songs.h"
+#include "music_volume.h"
 #if DXX_USE_SDLMIXER
 #include "jukebox.h" // for jukebox_exts
 #endif
@@ -128,6 +130,9 @@ enum class main_menu_item_index : uint8_t
 #if DXX_USE_UDP && !defined(DXX_DESCENTQUEST)
 	open_multiplayer_submenu,
 #endif
+#if DXX_BUILD_DESCENT == 1 && DXX_USE_OGL && !defined(DXX_DESCENTQUEST)
+    robot_archive,
+#endif
 	open_options_submenu,
 	create_new_pilot_profile,
 	/* Descent Quest (build 104; playtest: "View demo in the menu is not
@@ -192,6 +197,9 @@ main_menu_items::main_menu_items()
 	nm_set_item_menu(m[main_menu_item_index::open_multiplayer_submenu], TXT_MULTIPLAYER_);
 #endif
 
+#if DXX_BUILD_DESCENT == 1 && DXX_USE_OGL && !defined(DXX_DESCENTQUEST)
+    nm_set_item_menu(m[main_menu_item_index::robot_archive], "Robot Archive");
+#endif
 	nm_set_item_menu(m[main_menu_item_index::open_options_submenu], TXT_OPTIONS_);
 	nm_set_item_menu(m[main_menu_item_index::create_new_pilot_profile], TXT_CHANGE_PILOTS);
 #if !defined(DXX_DESCENTQUEST)	/* Descent Quest: no demos (above) */
@@ -830,6 +838,9 @@ static void draw_copyright(grs_canvas &canvas, grs_font &game_font)
 #endif
 }
 
+#if DXX_BUILD_DESCENT == 1 && DXX_USE_OGL && !defined(DXX_DESCENTQUEST)
+#include "robot_archive.inc"
+#endif
 //returns flag, true means quit menu
 window_event_result dispatch_main_menu_option(const d_select_event &select_event)
 {
@@ -842,6 +853,11 @@ window_event_result dispatch_main_menu_option(const d_select_event &select_event
 		case main_menu_item_index::open_pick_recorded_demo_submenu:
 			select_demo();
 			break;
+#endif
+#if DXX_BUILD_DESCENT == 1 && DXX_USE_OGL && !defined(DXX_DESCENTQUEST)
+        case main_menu_item_index::robot_archive:
+            (void)window_create<robot_archive_window>(grd_curscreen->sc_canvas,0,0,SWIDTH,SHEIGHT);
+            break;
 #endif
 		case main_menu_item_index::load_existing_singleplayer_game:
 			state_restore_all(0, secret_restore::none, nullptr, blind_save::no);
@@ -995,6 +1011,17 @@ window_event_result main_menu::event_handler(const d_event &event)
 }
 
 }
+
+#if DXX_BUILD_DESCENT == 1 && DXX_USE_OGL && !defined(DXX_DESCENTQUEST)
+bool robot_archive_wheel(float steps)
+{
+    if(auto *archive=dynamic_cast<robot_archive_window *>(window_get_front());archive && archive->count){
+        archive->select(steps>0?-1:1);
+        return true;
+    }
+    return false;
+}
+#endif
 
 //	-----------------------------------------------------------------------------
 //	Create the main menu.
@@ -1360,7 +1387,7 @@ window_event_result options_menu::event_handler(const d_event &event)
                 {
                     const auto choice=nm_messagebox(menu_title{"Cockpit media"},
                         {"Choose file...","Use cockpit.png","Hide media","Cancel"},
-                        "PNG, MP4, WebM or MP3\nU cycles the right monitor");
+                        "PNG, MP4, WebM or MP3\nY cycles left, U cycles right");
                     bool ok=true;
                     if(choice==0){
                         const auto file=pyro::pick_photo();
@@ -2874,7 +2901,7 @@ namespace {
 
 #define DSX_SOUND_MENU(VERB)	\
 	DXX_MENUITEM(VERB, SLIDER, TXT_FX_VOLUME, opt_sm_digivol, CGameCfg.DigiVolume, 0, 8)	\
-	DXX_MENUITEM(VERB, SLIDER, "Music volume", opt_sm_musicvol, CGameCfg.MusicVolume, 0, 8)	\
+	DXX_MENUITEM(VERB, SLIDER, music_label, opt_sm_musicvol, CGameCfg.MusicVolume, 0, music_gain::full)	\
 	DXX_MENUITEM(VERB, CHECK, TXT_REVERSE_STEREO, opt_sm_revstereo, CGameCfg.ReverseStereo)	\
 	DXX_MENUITEM(VERB, TEXT, "", opt_label_blank0)	\
 	DXX_MENUITEM(VERB, TEXT, "Music type:", opt_label_music_type)	\
@@ -2903,8 +2930,15 @@ public:
 	};
 	DSX_SOUND_MENU(DECL);
 	std::array<newmenu_item, DSX_SOUND_MENU(COUNT)> m;
+    char music_label[32]{};
+    void refresh_music_label()
+    {
+        const int tenths=(CGameCfg.MusicVolume*1000+music_gain::full/2)/music_gain::full;
+        std::snprintf(music_label,sizeof(music_label),"Music volume %d.%d%%",tenths/10,tenths%10);
+    }
 	sound_menu_items()
 	{
+        refresh_music_label();
 		DSX_SOUND_MENU(ADD);
 	}
 	void read()
@@ -2950,6 +2984,7 @@ window_event_result sound_menu::event_handler(const d_event &event)
 			{
 				const auto v = items[citem].value;
 				CGameCfg.MusicVolume = v;
+                refresh_music_label();
 				songs_set_volume(v);
 			}
 			else if (citem == opt_sm_revstereo)

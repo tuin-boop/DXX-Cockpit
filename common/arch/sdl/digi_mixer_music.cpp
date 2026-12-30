@@ -27,6 +27,7 @@
 #include "strutil.h"
 #include "u_mem.h"
 #include "config.h"
+#include "music_volume.h"
 #include "console.h"
 #include "physfsrwops.h"
 #if defined(DXX_DESCENTQUEST)
@@ -377,7 +378,7 @@ void mix_set_music_volume(int vol)
 	 * 8 as loud as Rebirth's top.) */
 	Mix_VolumeMusic(std::clamp(vol, 0, 16) * MIX_MAX_VOLUME / 16);
 #else
-	vol *= MIX_MAX_VOLUME/8;
+	vol = vol*MIX_MAX_VOLUME/music_gain::full;
 	Mix_VolumeMusic(vol);
 #endif
 }
@@ -525,7 +526,7 @@ void digi_win32_stop_midi_song()
 
 void digi_win32_set_midi_volume( int mvolume )
 {
-	hmp_setvolume(cur_hmp.get(), mvolume*MIDI_VOLUME_SCALE/8);
+	hmp_setvolume(cur_hmp.get(), mvolume*MIDI_VOLUME_SCALE/music_gain::full);
 }
 
 int digi_win32_play_midi_song( const char * filename, int loop )

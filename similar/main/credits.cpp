@@ -47,6 +47,7 @@ COPYRIGHT 1993-1999 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 #include "songs.h"
 #include "menu.h"
 #include "config.h"
+#include "music_volume.h"
 #include "physfsx.h"
 #if DXX_BUILD_DESCENT == 2
 #include "mission.h"
@@ -245,7 +246,7 @@ window_event_result credits_window::event_handler(const d_event &event)
 				static int curvol = -10; 
 				if (curvol == -10) 
 					curvol = CGameCfg.MusicVolume;
-				const auto limitvol = (NUM_LINES - done) / 2;
+				const auto limitvol = (NUM_LINES - done) * music_gain::legacy_step / 2;
 				if (curvol > limitvol)
 				{
 					curvol = limitvol;

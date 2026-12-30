@@ -46,6 +46,7 @@ COPYRIGHT 1993-1999 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 #include "object.h"
 #include "guided.h"
 #include "laser_pattern.h"
+#include "cockpit_feed.h"
 #include "dxxerror.h"
 #include "joy.h"
 #include "timer.h"
@@ -74,6 +75,7 @@ COPYRIGHT 1993-1999 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 #include "sounds.h"
 #include "args.h"
 #include "gameseq.h"
+#include "pyro.h"
 #include "gamefont.h"
 #include "newmenu.h"
 #include "hudmsg.h"
@@ -158,7 +160,6 @@ static int8_t find_next_level(const next_level_request_secret_flag secret_flag, 
 namespace dsx {
 namespace {
 static void StartNewLevelSecret(int level_num, int page_in_textures);
-static void InitPlayerPosition(fvmobjptridx &vmobjptridx, fvmsegptridx &vmsegptridx, int random_flag);
 static void DoEndGame();
 }
 PHYSFSX_gets_line_t<FILENAME_LEN> Current_level_palette;
@@ -231,6 +232,7 @@ static unsigned get_starting_concussion_missile_count()
 
 namespace dsx {
 namespace {
+static void InitPlayerPosition(fvmobjptridx &vmobjptridx, fvmsegptridx &vmsegptridx, int random_flag);
 static void init_player_stats_ship(object &, fix GameTime64);
 static window_event_result AdvanceLevel(
 #if DXX_BUILD_DESCENT == 1
@@ -683,7 +685,7 @@ static void init_player_stats_level(player &plr, object &plrobj, const secret_re
 // Setup player for a brand-new ship
 void init_player_stats_new_ship(const playernum_t pnum)
 {
-    if(pnum==Player_num){wire::reset();laser_pattern::reset();}
+    if(pnum==Player_num){wire::reset();laser_pattern::reset();cockpit_feed::enemy={};}
 	auto &Objects = LevelUniqueObjectState.Objects;
 	auto &vmobjptridx = Objects.vmptridx;
 	auto &plr = *vcplayerptr(pnum);
@@ -1082,6 +1084,7 @@ void load_level_robots(const d_fname &level_name)
 namespace dsx {
 void LoadLevel(int level_num,int page_in_textures)
 {
+    cockpit_feed::enemy={};
 	auto &LevelSharedVertexState = LevelSharedSegmentState.get_vertex_state();
 	auto &Objects = LevelUniqueObjectState.Objects;
 	auto &Vertices = LevelSharedVertexState.get_vertices();
@@ -1927,8 +1930,69 @@ static window_event_result (AdvanceLevel)(
 
 }
 
+bool can_respawn_with_gear()
+{
+#if DXX_BUILD_DESCENT == 1 && !defined(DXX_DESCENTQUEST)
+	// The current ship counts as one life. Leave the last death to Game Over.
+	return !(Game_mode & GM_MULTI) && Newdemo_state != ND_STATE_PLAYBACK && get_local_player().lives > 1;
+#else
+	return false;
+#endif
+}
+
 window_event_result DoPlayerDead()
 {
+	if (can_respawn_with_gear())
+	{
+		--get_local_player().lives;
+		auto &objects = LevelUniqueObjectState.Objects;
+		auto &ship = *objects.vmptr(get_local_player().objnum);
+		auto &info = ship.ctype.player_info;
+		wire::clear_camera();
+		wire::preview_until = 0;
+		cockpit_feed::enemy = {};
+		cockpit_feed::tracking = cockpit_feed::auto_missile = false;
+		pyro::reset();
+		pyro::reset_zoom();
+		pyro::tab_down = pyro::orbit = false;
+		reset_rear_view();
+		Viewer = ConsoleObject;
+		digi_kill_sound_linked_to_object(objects.vmptridx(ConsoleObject));
+
+		// Reposition the existing ship without rebuilding the level or inventory.
+		InitPlayerPosition(objects.vmptridx, vmsegptridx, 0);
+		ship.control_source = object::control_type::flying;
+		ship.movement_source = object::movement_type::physics;
+		ship.shields = StartingShields;
+		info.energy = std::max(info.energy, INITIAL_ENERGY);
+		const auto rescued = info.mission.hostages_on_board;
+		init_player_stats_ship(ship, GameTime64);
+		info.mission.hostages_on_board = rescued;
+		info.Auto_fire_fusion_cannon_time = 0;
+		info.Fusion_charge = 0;
+		if (!(info.powerup_flags & player_flag::invulnerable) || info.FakingInvul)
+		{
+			info.powerup_flags |= player_flag::invulnerable;
+			info.invulnerable_time = GameTime64 - INVULNERABLE_TIME_MAX + 3 * F1_0;
+			info.FakingInvul = 1;
+		}
+		init_ai_for_ship();
+		Do_appearance_effect = 1;
+		reset_palette_add();
+		HUD_clear_messages();
+		auto &reactor = LevelUniqueObjectState.ControlCenterState;
+		if (reactor.Control_center_destroyed)
+		{
+			// Allow time to reach the exit again from the entrance.
+			reactor.Total_countdown_time = std::max(120, reactor.Total_countdown_time);
+			reactor.Countdown_timer = i2f(reactor.Total_countdown_time);
+			reactor.Countdown_seconds_left = reactor.Total_countdown_time;
+			HUD_init_message_literal(HM_DEFAULT, "Respawned at entrance - escape timer restarted");
+		}
+		else
+			HUD_init_message_literal(HM_DEFAULT, "Respawned at level entrance");
+		return window_event_result::handled;
+	}
 	auto &LevelUniqueControlCenterState = LevelUniqueObjectState.ControlCenterState;
 	auto &Objects = LevelUniqueObjectState.Objects;
 	auto &vmobjptr = Objects.vmptr;
@@ -1950,7 +2014,8 @@ window_event_result DoPlayerDead()
 
 
 
-		-- plr.lives;
+		if (plr.lives)
+			--plr.lives;
 		if (plr.lives == 0)
 		{
 			if (PLAYING_BUILTIN_MISSION)
