@@ -34,6 +34,7 @@ COPYRIGHT 1993-1999 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 #include "game.h"
 #include "laser.h"
 #include "weapon.h"
+#include "d2_pack.h"
 #include "player.h"
 #include "dxxerror.h"
 #include "sounds.h"
@@ -698,6 +699,12 @@ void set_primary_weapon(player_info &player_info, const primary_weapon_index wea
 //if message flag set, print message saying selected
 void select_primary_weapon(player_info &player_info, const char *const weapon_name, const primary_weapon_index weapon_num, const int wait_for_rearm)
 {
+#if DXX_BUILD_DESCENT == 1
+	// Imported primaries use the laser as their underlying selection.
+	// A pickup can switch to a stock gun without going through the number keys.
+	if (weapon_num != primary_weapon_index::laser)
+		d2pack::gear.primary = 0;
+#endif
 	if (Newdemo_state==ND_STATE_RECORDING )
 		newdemo_record_player_weapon(weapon_num);
 

@@ -68,7 +68,7 @@ namespace dsx {
 
 constexpr std::size_t MAX_POLYGON_MODELS{+
 #if DXX_BUILD_DESCENT == 1
-	85
+	210
 #elif DXX_BUILD_DESCENT == 2
 	200
 #endif

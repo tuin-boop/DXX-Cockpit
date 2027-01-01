@@ -1,4 +1,12 @@
 #pragma once
+#include <cstdint>
+namespace remaster {
+struct OmegaArc {
+    std::int64_t fired = -65536;
+    float start[3]{}, end[3]{}, intensity{}, phase{};
+};
+inline OmegaArc omega;
+}
 extern "C" void desktop_weapon_smoke(const float *, const float *, int, float, bool);
 extern "C" void desktop_rocket_flame(const float *, const float *, float);
 extern "C" void desktop_ship_flame(const float *, const float *, float);

@@ -50,6 +50,7 @@ COPYRIGHT 1993-1999 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 #include "config.h"
 #include "object.h"
 #include "guided.h"
+#include "d2_pack.h"
 #include "cockpit_feed.h"
 #include "cockpit_photo.h"
 #include "remaster.h"
@@ -1947,7 +1948,7 @@ bool gunner(){
         PlayerCfg.CockpitMode[1]==cockpit_mode_t::full_cockpit &&
         Player_dead_state==player_dead_state::no && Endlevel_sequence==endlevel_sequence::off &&
         Newdemo_state==ND_STATE_NORMAL && Viewer==ConsoleObject && ConsoleObject &&
-        ConsoleObject->ctype.player_info.Primary_weapon.get_active()==primary_weapon_index::vulcan;
+        (d2pack::gear.primary==32 || (!d2pack::gear.primary && ConsoleObject->ctype.player_info.Primary_weapon.get_active()==primary_weapon_index::vulcan));
 }
 
 bool cockpit_wheel(float steps);
@@ -2368,6 +2369,16 @@ window_event_result GameProcessFrame(const d_level_shared_robot_info_state &Leve
 #if DXX_BUILD_DESCENT == 1
     if(Player_dead_state!=player_dead_state::no || Endlevel_sequence!=endlevel_sequence::off ||
         +(Game_mode & GM_MULTI) || Newdemo_state==ND_STATE_PLAYBACK)wire::clear_camera();
+    if (!(Game_mode & GM_MULTI) && !Automap_active && FrameTime > 0 &&
+        Player_dead_state == player_dead_state::no && Endlevel_sequence == endlevel_sequence::off &&
+        Newdemo_state != ND_STATE_PLAYBACK)
+    {
+        const auto blocked = std::min(FrameTime, shield_regen_delay);
+        shield_regen_delay -= blocked;
+        constexpr auto cap = i2f(50);
+        if (PlayerCfg.RegenerativeShields && local_player_shields_ref >= 0 && local_player_shields_ref < cap)
+            local_player_shields_ref = std::min(cap, local_player_shields_ref + 5 * (FrameTime - blocked));
+    }
     // Transfer five units per simulation second while H is held.
     if (keyd_pressed[KEY_H] && !(Game_mode & GM_MULTI) && !Automap_active &&
         Player_dead_state == player_dead_state::no && Endlevel_sequence == endlevel_sequence::off &&
@@ -2531,7 +2542,14 @@ window_event_result GameProcessFrame(const d_level_shared_robot_info_state &Leve
 		fuelcen_update_all(LevelSharedRobotInfoState.Robot_info);
 		do_ai_frame_all(LevelSharedRobotInfoState.Robot_info);
 
-		auto laser_firing_count = FireLaser(player_info, Controls);
+		auto &pack=d2pack::gear;
+        if(d2pack::primary_available(35) && GameTime64>=pack.omega_time && pack.charge<F1_0 &&
+           player_info.energy>0 && FrameTime>0 && Player_dead_state==player_dead_state::no){
+            const fix refill=std::min(FrameTime/4,F1_0-pack.charge);
+            pack.charge+=refill;
+            player_info.energy=std::max(0,player_info.energy-get_omega_energy_consumption(refill));
+        }
+        auto laser_firing_count = FireLaser(player_info, Controls);
 		if (auto &Auto_fire_fusion_cannon_time = player_info.Auto_fire_fusion_cannon_time)
 		{
 			if (player_info.Primary_weapon != primary_weapon_index::fusion)
@@ -2761,6 +2779,7 @@ bool FireLaser(player_info &player_info, const control_info &Controls)
 		return false;
 	if (!allowed_to_fire_laser(player_info))
 		return false;
+	if(d2pack::gear.primary)return true;
 	auto &Primary_weapon = player_info.Primary_weapon;
 	if (!Weapon_info[Primary_weapon_to_weapon_info[Primary_weapon]].fire_count)
 		/* Retail data sets fire_count=1 for all primary weapons */

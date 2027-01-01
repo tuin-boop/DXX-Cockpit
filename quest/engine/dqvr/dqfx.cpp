@@ -1,4 +1,5 @@
 #include "weapon_smoke.h"
+#include <array>
 // Descent Quest: light particles, for depth in VR.
 //
 // Descent's explosions, shots and glowing surfaces are flat pictures. In VR a
@@ -584,7 +585,8 @@ void desktop_blast(const float *pos,int segment,float scale,bool plasma,bool fus
     std::copy_n(pos,3,slot->center);
     slot->age=0;
     slot->scale=scale;
-    const int count=how_many(154.f*gain*scale*scale);
+    const float sparkScale=(fusion || plasma)?scale:scale*.85f;
+    const int count=how_many(154.f*gain*sparkScale*sparkScale);
     for(int i=0;i<count;++i){
         const bool spark=fusion || plasma || i%4!=0;
         auto *q=add(spark?Kind::spark:Kind::cinder);
@@ -594,7 +596,7 @@ void desktop_blast(const float *pos,int segment,float scale,bool plasma,bool fus
         const float speed=spark?random_between(55.f,120.f):random_between(18.f,43.f);
         for(int k=0;k<3;++k){
             q->p[k]=pos[k];
-            q->v[k]=dir[k]*speed*std::sqrt(scale);
+            q->v[k]=dir[k]*speed*std::sqrt(sparkScale);
         }
         q->age=-random_between(0.f,.18f);
         q->life=random_between(.65f,spark?1.35f:2.4f);
@@ -1160,6 +1162,51 @@ static void draw_halos(const float eye[3], const float view[9], float scale_x, f
 	}
 }
 
+// A single chain of Omega pulses, projected from the same world positions in either view.
+static void draw_omega(const float *eye,const float *view,float sx,float sy)
+{
+    const auto &arc=remaster::omega;
+    using Point=std::array<float,3>;
+    auto camera=[&](Point p){
+        for(int k=0;k<3;++k)p[k]-=eye[k];
+        return Point{dot3(p.data(),view),dot3(p.data(),view+3),dot3(p.data(),view+6)};
+    };
+    auto pulse_sprite=[&](const Point &p,float radius,float r,float g,float blue,float power){
+        if(p[2]<NEAREST)return;
+        for(int i:{0,1,2,0,2,3}){
+            const float u=i<2?0.f:1.f, v=i==0||i==3?0.f:1.f;
+            glow.vertices.insert(glow.vertices.end(),{(p[0]+(2*u-1)*radius)*sx,(p[1]+(2*v-1)*radius)*sy,-p[2]});
+            glow.colors.insert(glow.colors.end(),{r,g,blue,power*arc.intensity});
+            glow.texcoords.insert(glow.texcoords.end(),{u,v});
+        }
+    };
+    Point start{},delta{};
+    for(int k=0;k<3;++k){
+        start[k]=arc.start[k];
+        delta[k]=arc.end[k]-start[k];
+    }
+    const float distance=std::sqrt(dot3(delta.data(),delta.data()));
+    if(distance<.05f)return;
+    // D2 spaces the blobs roughly five units apart, with a tighter
+    // pattern at close range. Animate brightness along a single path.
+    const int count=distance<9.f?std::max(1,int(distance/3.f)):std::clamp(int(distance/5.f),3,16);
+    const float t=arc.phase;
+    for(int i=0;i<count;++i){
+        const float u=(i+.5f)/count;
+        const float bend=std::clamp((distance-12.f)*.026f,0.f,1.35f)*4.f*u*(1.f-u);
+        Point p{};
+        for(int k=0;k<3;++k)
+            p[k]=start[k]+delta[k]*u+bend*(.72f*std::sin(u*11.f+t*26.f+k*2.f)+.28f*std::sin(i*(2.43f+k*1.3f)-t*64.f));
+        const auto center=camera(p);
+        const float pulse=.5f+.5f*std::cos(i*1.84f-t*39.f);
+        const float size=std::min(.82f,distance/count*.23f)*(.78f+.27f*pulse);
+        pulse_sprite(center,size*1.72f,.28f,.09f,1.f,.39f);
+        pulse_sprite(center,size,.5f,.44f,1.f,.82f);
+        pulse_sprite(center,size*.51f,.88f,.96f,1.f,.81f+.19f*pulse);
+    }
+
+}
+
 void dqvr_fx_draw(const float eye[3], const float view[9], float scale_x, float scale_y)
 {
 	// The effects probe pricing them: none in the eye without them.
@@ -1168,10 +1215,11 @@ void dqvr_fx_draw(const float eye[3], const float view[9], float scale_x, float 
 	const bool with_halos = !halos.empty() && !dqvr_classic();
 	const bool with_particles = !particles.empty() && amount() > 0;
 	const bool with_exit = exit_light.on && !dqvr_classic();	// (build 113)
-	if (!with_particles && !with_halos && !with_exit)
+	if (!with_particles && !with_halos && !with_exit && !remaster::omega.intensity)
 		return;
 	veil.clear();
 	glow.clear();
+    if(remaster::omega.intensity>0)draw_omega(eye,view,scale_x,scale_y);
 	const float *right = &view[0], *up = &view[3], *forward = &view[6];
 	for (const Particle &q : particles)
 	{

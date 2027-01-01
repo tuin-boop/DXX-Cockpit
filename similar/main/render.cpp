@@ -39,6 +39,8 @@ COPYRIGHT 1993-1999 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 #include "fvi.h"
 #include "vulcan_mount.h"
 #include "remaster.h"
+#include "weapon_smoke.h"
+#include "player.h"
 #include "rle.h"
 #include "palette.h"
 #include "segment.h"
@@ -2598,6 +2600,18 @@ void descentquest_particles_draw()
 		f2fl(m.fvec.x), f2fl(m.fvec.y), f2fl(m.fvec.z),
 	};
 	const float scale=Endlevel_sequence==endlevel_sequence::off ? 65536.f/pyro::zoom : 1.f;
+    auto &arc=remaster::omega;
+    arc.intensity=0;
+    const auto age=GameTime64-arc.fired;
+    if(pyro::drawing && Viewer==ConsoleObject && age>=0 && age<F1_0/9 && Endlevel_sequence==endlevel_sequence::off){
+        const auto offset=vm_vec_build_rotated(Player_ship->gun_points[player_gun_number::_1],vm_transposed_matrix(Viewer->orient));
+        const auto start=vm_vec_build_add(Viewer->pos,offset);
+        arc.start[0]=f2fl(start.x);
+        arc.start[1]=f2fl(start.y);
+        arc.start[2]=f2fl(start.z);
+        arc.intensity=std::min(1.f,(1.f-9.f*f2fl(age))*2.5f);
+        arc.phase=f2fl(GameTime64%(i2f(32)));
+    }
     dqvr_fx_draw(eye,view,f2fl(Window_scale.x)*scale,f2fl(Window_scale.y)*scale);
     if(pyro::drawing && Endlevel_sequence==endlevel_sequence::off)
         remaster::scatter(eye,view,f2fl(Window_scale.x)*scale,f2fl(Window_scale.y)*scale,

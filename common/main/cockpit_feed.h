@@ -18,6 +18,7 @@ struct enemy_contact {
     unsigned type{};
     bool acquired=false, destroyed=false;
     int64_t clear_at=0;
+    unsigned variant=0;
 };
 inline enemy_contact enemy{};
 inline objnum_t missile{};

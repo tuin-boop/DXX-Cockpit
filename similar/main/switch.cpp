@@ -327,6 +327,8 @@ window_event_result check_trigger_sub(object &plrobj, const trgnum_t trigger_num
 		auto &player_info = plrobj.ctype.player_info;
 		if (trigger.flags & TRIGGER_SHIELD_DAMAGE) {
 			plrobj.shields -= trigger.value;
+			if (trigger.value > 0)
+				restart_shield_regen_delay();
 		}
 
 		if (trigger.flags & TRIGGER_EXIT)

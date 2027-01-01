@@ -81,6 +81,7 @@ char copyright[] = "DESCENT II  COPYRIGHT (C) 1994-1996 PARALLAX SOFTWARE CORPOR
 #include "config.h"
 #include "multi.h"
 #include "gameseq.h"
+#include "d2_pack.h"
 #include "movie.h"
 #if DXX_BUILD_DESCENT == 2
 #include "gamepal.h"
@@ -742,6 +743,9 @@ static int main(int argc, char *argv[])
 
 	con_puts(CON_DEBUG, "Running game...");
 	init_game();
+#if DXX_BUILD_DESCENT == 1 && !defined(DXX_DESCENTQUEST)
+    d2pack::start();
+#endif
 
 #if DXX_BUILD_DESCENT == 1
 	key_flush();

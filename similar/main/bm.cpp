@@ -187,7 +187,7 @@ void properties_read_cmp(d_level_shared_robot_info_state &LevelSharedRobotInfoSt
 	PHYSFSX_readBytes(fp, AltSounds, MAX_SOUNDS);
 	
 	Num_vclips = PHYSFSX_readInt(fp);
-	range_for (vclip &vc, Vclip)
+	range_for (vclip &vc, partial_range(Vclip,70u))
 		::dcx::little_endian::vclip_read(fp, vc);
 
 	Num_effects = PHYSFSX_readInt(fp);
@@ -200,15 +200,16 @@ void properties_read_cmp(d_level_shared_robot_info_state &LevelSharedRobotInfoSt
 
 	LevelSharedRobotInfoState.N_robot_types = PHYSFSX_readInt(fp);
 	auto &Robot_info = LevelSharedRobotInfoState.Robot_info;
-	range_for (auto &r, Robot_info)
+	// The original D1 PIG has fixed table widths, independent of runtime capacity.
+	range_for (auto &r, partial_range(Robot_info, 30u))
 		little_endian::robot_info_read(fp, r);
 
 	LevelSharedRobotJointState.N_robot_joints = PHYSFSX_readInt(fp);
-	range_for (auto &r, Robot_joints)
+	range_for (auto &r, partial_range(Robot_joints, 600u))
 		::dcx::little_endian::jointpos_read(fp, r);
 
 	N_weapon_types = PHYSFSX_readInt(fp);
-	weapon_info_read_current_version(Weapon_info, 0u, MAX_WEAPON_TYPES, fp);
+	weapon_info_read_current_version(Weapon_info, 0u, 30u, fp);
 
 	N_powerup_types = PHYSFSX_readInt(fp);
 	range_for (auto &p, Powerup_info)
@@ -227,13 +228,13 @@ void properties_read_cmp(d_level_shared_robot_info_state &LevelSharedRobotInfoSt
 
 	little_endian::bitmap_index_read_n(fp, partial_range(Gauges, MAX_GAUGE_BMS));
 	
-	range_for (auto &i, Dying_modelnums)
+	range_for (auto &i, partial_range(Dying_modelnums,85u))
 		i = build_polygon_model_index_from_untrusted(PHYSFSX_readInt(fp));
-	range_for (auto &i, Dead_modelnums)
+	range_for (auto &i, partial_range(Dead_modelnums,85u))
 		i = build_polygon_model_index_from_untrusted(PHYSFSX_readInt(fp));
 
-	little_endian::bitmap_index_read_n(fp, ObjBitmaps);
-	range_for (auto &i, ObjBitmapPtrs)
+	little_endian::bitmap_index_read_n(fp, partial_range(ObjBitmaps,210u));
+	range_for (auto &i, partial_range(ObjBitmapPtrs,210u))
 	{
 		if (const auto oi = ObjBitmaps.valid_index(PHYSFSX_readSLE16(fp)))
 			i = {*oi};
@@ -887,3 +888,5 @@ std::array<fix, 3> compute_average_rgb(const grs_bitmap *bm)
 	}
 	return rgb;
 }
+
+#include "d2_import.inc"

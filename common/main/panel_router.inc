@@ -43,6 +43,55 @@ struct panel_copy {
     }
 };
 
+static void draw_weapon_panel(grs_canvas &canvas,const object &ship,bool right,unsigned pack){
+    using namespace instrument;
+    const auto &pi=ship.ctype.player_info;
+    const auto primary=pi.Primary_weapon.get_active();
+    const auto secondary=pi.Secondary_weapon.get_active();
+    const float x=right?233.5f:92.f;
+    constexpr const char *guns[]={"LASER","VULCAN CANNON","SPREADFIRE","PLASMA CANNON","FUSION CANNON"};
+    constexpr const char *missiles[]={"CONCUSSION","HOMING","PROXIMITY BOMB","SMART MISSILE","MEGA MISSILE"};
+    constexpr const char *extra[]={"SUPER LASER V","SUPER LASER VI","GAUSS CANNON","HELIX CANNON","PHOENIX","OMEGA CANNON","FLASH MISSILE","GUIDED MISSILE","SMART MINE","MERCURY","EARTHSHAKER"};
+    const char *title=pack?extra[pack-30]:right?missiles[unsigned(secondary)]:guns[unsigned(primary)];
+    const auto id=pack?static_cast<weapon_id_type>(pack):right?Secondary_weapon_to_weapon_info[secondary]:Primary_weapon_to_weapon_info[primary];
+    char line[40]{};
+    if(right){
+        const unsigned bombs=pi.secondary_ammo[secondary_weapon_index::proximity];
+        const unsigned ammo=pack==37?unsigned(wire::ammo):pack?d2pack::gear.ammo[pack-36]:pi.secondary_ammo[secondary];
+        if(!pack && secondary==secondary_weapon_index::proximity)
+            std::snprintf(line,sizeof(line),"BOMBS  %02u",bombs);
+        else std::snprintf(line,sizeof(line),"AMMO %02u   B %02u",ammo,bombs);
+    }else if(pack==32 || (!pack && primary==primary_weapon_index::vulcan))
+        std::snprintf(line,sizeof(line),"AMMO  %u",vulcan_ammo_scale(pi.vulcan_ammo));
+    else if(pack==35)std::snprintf(line,sizeof(line),"CHARGE  %d%%",d2pack::gear.charge*100/F1_0);
+    else if(pack==30 || pack==31 || (!pack && primary==primary_weapon_index::laser))
+        std::snprintf(line,sizeof(line),"%sLEVEL %u",+(pi.powerup_flags&player_flag::quad_lasers)?"QUAD  ":"",pack?pack-25:unsigned(pi.laser_level)+1);
+    else std::snprintf(line,sizeof(line),"ENERGY  %d",f2i(pi.energy));
+    glPushAttrib(GL_ALL_ATTRIB_BITS);
+    glDisable(GL_TEXTURE_2D);glDisable(GL_BLEND);glDisable(GL_DEPTH_TEST);
+    glDisable(GL_LIGHTING);glDisable(GL_ALPHA_TEST);glDisable(GL_CULL_FACE);
+    glMatrixMode(GL_PROJECTION);glPushMatrix();glLoadIdentity();glOrtho(0,320,200,0,-1,1);
+    glMatrixMode(GL_MODELVIEW);glPushMatrix();glLoadIdentity();
+    glBegin(GL_QUADS);
+    color(0x020e0c);rect(right?203:63,151,right?61:58,43);
+    color(0x205d56);rect(x-26,158,52,.25f);rect(x-26,186,52,.25f);
+    color(0x88ffe0);hud_text(x,152.5f,51,4,title);
+    color(0xffc867);hud_text(x,188,51,4,line);
+    glEnd();
+    glPopMatrix();glMatrixMode(GL_PROJECTION);glPopMatrix();glMatrixMode(GL_MODELVIEW);
+    glPopAttrib();
+    const auto picture=Weapon_info[id].picture;
+    PIGGY_PAGE_IN(picture);
+    auto &icon=GameBitmaps[picture];
+    // Use one scale for both axes in cockpit texture space. D1 art was
+    // authored for 320x200 on a 4:3 monitor, D2 hires for 640x480.
+    const float source_width=icon.bm_w*(pack?1.f:5.f/6.f);
+    const float scale=std::min(48.f/std::max(1.f,source_width),26.f/std::max(1.f,float(icon.bm_h)));
+    const float w=source_width*scale,h=icon.bm_h*scale;
+    ogl_ubitmapm_cs(canvas,int((x-w*.5f)*SWIDTH/320),int((172-h*.5f)*SHEIGHT/200),
+        std::max(1,int(w*SWIDTH/320+.5f)),std::max(1,int(h*SHEIGHT/200+.5f)),icon,255);
+}
+
 static void draw_missile_standby(){
     using namespace instrument;
     glPushAttrib(GL_ALL_ATTRIB_BITS);
@@ -104,17 +153,22 @@ static void draw_cockpit_panels(grs_canvas &canvas,const object &ship,const floa
         can_preview && !wire::selected);
     last_left=left;last_right=right;
     const bool hint=left==Display::radar && after && primary==primary_weapon_index::vulcan;
-    if(preview_primary)left=Display::primary;
-    if(can_preview && (wire::selected?GameTime64<wire::preview_until:preview_secondary))
+    if(preview_primary || (can_preview_primary && d2pack::gear.primary && GameTime64<d2pack::preview_primary))left=Display::primary;
+    if(can_preview && (wire::selected?GameTime64<wire::preview_until:(preview_secondary || (d2pack::gear.secondary && GameTime64<d2pack::preview_secondary))))
         right=Display::secondary;
     if(rocket && feed::auto_missile && !selected(Display::missile))right=Display::missile;
 
     auto render=[&](Display mode)->panel_signal{
         switch(mode){
             case Display::primary:
+                draw_weapon_panel(canvas,ship,false,d2pack::gear.primary);
+                if(auto w=d2pack::gear.primary)return {panel_source::weapon,w};
                 return {panel_source::weapon,static_cast<unsigned>(primary)|(details<<8)};
             case Display::secondary:
-                if(wire::selected){draw_guided_display();return {panel_source::guided};}
+                if(wire::selected && !d2pack::ready){draw_guided_display();return {panel_source::guided};}
+                draw_weapon_panel(canvas,ship,true,wire::selected?37:d2pack::gear.secondary);
+                if(wire::selected)return {panel_source::guided};
+                if(auto w=d2pack::gear.secondary)return {panel_source::secondary,w};
                 return {panel_source::secondary,static_cast<unsigned>(pi.Secondary_weapon.get_active())};
             case Display::radar:
                 draw_threat_scope(ship,axes,hint);

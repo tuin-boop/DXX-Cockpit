@@ -620,8 +620,11 @@ window_event_result do_physics_sim(const d_robot_info_array &Robot_info, const v
 						if (+forcefield_bounce || (obj->mtype.phys_info.flags & PF_BOUNCE)) {		//bounce off wall
 							wall_part *= 2;	//Subtract out wall part twice to achieve bounce
 
-#if DXX_BUILD_DESCENT == 2
-							if (+forcefield_bounce) {
+#if DXX_BUILD_DESCENT == 1
+                            if(obj->type==object_type::OBJ_WEAPON && (obj->id==34 || obj->id==44 || obj->id==45) && ++obj->d2_cooldown>=2)
+                                obj->mtype.phys_info.flags &= ~PF_BOUNCE;
+#else
+                            if (+forcefield_bounce) {
 								check_vel = 1;				//check for max velocity
 								if (obj->type == object_type::OBJ_PLAYER)
 									wall_part *= 2;		//player bounce twice as much

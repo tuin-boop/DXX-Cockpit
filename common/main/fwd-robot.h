@@ -68,8 +68,8 @@ struct robot_info;
 
 #if DXX_BUILD_DESCENT == 1
 // maximum number of robot types
-constexpr std::integral_constant<unsigned, 30> MAX_ROBOT_TYPES{};
-constexpr std::integral_constant<unsigned, 600> MAX_ROBOT_JOINTS{};
+constexpr std::integral_constant<unsigned, 80> MAX_ROBOT_TYPES{};
+constexpr std::integral_constant<unsigned, 1900> MAX_ROBOT_JOINTS{};
 #elif DXX_BUILD_DESCENT == 2
 // maximum number of robot types
 constexpr std::integral_constant<unsigned, 85> MAX_ROBOT_TYPES{};

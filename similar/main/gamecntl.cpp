@@ -39,6 +39,7 @@ COPYRIGHT 1993-1999 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 #include "key.h"
 #include "object.h"
 #include "guided.h"
+#include "d2_pack.h"
 #include "laser_pattern.h"
 #include "menu.h"
 #include "dxxerror.h"
@@ -313,24 +314,31 @@ static void do_weapon_n_item_stuff(object_array &Objects, control_info &Controls
 	}
 
 	if(!Controls.state.fire_secondary)wire::wait_release=false;
-    if(+(Game_mode&GM_MULTI) || Newdemo_state!=ND_STATE_NORMAL)wire::selected=false;
+    if(+(Game_mode&GM_MULTI) || Newdemo_state!=ND_STATE_NORMAL){
+        wire::selected=false;
+        d2pack::gear.primary=d2pack::gear.secondary=0;
+    }
     if (Controls.state.fire_secondary && !wire::active() && !wire::wait_release && allowed_to_fire_missile(player_info))
 	{
-		Global_missile_firing_count += wire::selected?1:Weapon_info[Secondary_weapon_to_weapon_info[player_info.Secondary_weapon]].fire_count;
+		Global_missile_firing_count += (wire::selected || d2pack::gear.secondary)?1:Weapon_info[Secondary_weapon_to_weapon_info[player_info.Secondary_weapon]].fire_count;
 	}
 
 	if (Global_missile_firing_count) {
 		--Global_missile_firing_count;
-		do_missile_firing(wire::selected?secondary_weapon_index::homing:player_info.Secondary_weapon, plrobjidx);
+		d2pack::alternate_launch=d2pack::gear.secondary!=0;
+        do_missile_firing(wire::selected?secondary_weapon_index::homing:player_info.Secondary_weapon, plrobjidx);
+        d2pack::alternate_launch=false;
 	}
 
 	if (Controls.state.cycle_primary > 0)
 	{
+        d2pack::gear.primary=0;
 		for (uint_fast32_t i = std::exchange(Controls.state.cycle_primary, 0); i--;)
 			CyclePrimary(player_info);
 	}
 	if (Controls.state.cycle_secondary > 0)
 	{
+        d2pack::gear.secondary=0;
         wire::selected=false;
 		for (uint_fast32_t i = std::exchange(Controls.state.cycle_secondary, 0); i--;)
 			CycleSecondary(player_info);
@@ -339,7 +347,33 @@ static void do_weapon_n_item_stuff(object_array &Objects, control_info &Controls
 	{
 		const auto select_weapon = std::exchange(Controls.state.select_weapon, 0) - 1;
 		const auto weapon_num = select_weapon > 4 ? select_weapon - 5 : select_weapon;
-		if (select_weapon > 4){
+		bool switched=false;
+        if(d2pack::ready && !(Game_mode&GM_MULTI) && Newdemo_state==ND_STATE_NORMAL){
+            auto &g=d2pack::gear;
+            const unsigned slot=weapon_num;
+            if(select_weapon<=4){
+                const unsigned w=slot?31+slot:d2pack::super_level();
+                const bool stock=player_info.primary_weapon_flags&(1u<<slot);
+                if(d2pack::primary_available(w) && (!stock || (!g.primary && unsigned(player_info.Primary_weapon.get_active())==slot))){
+                    switched=true;
+                    g.primary=w;
+                    player_info.Primary_weapon=primary_weapon_index::laser;
+                    player_info.Fusion_charge=player_info.Auto_fire_fusion_cannon_time=0;
+                    HUD_init_message(HM_DEFAULT,"%s",d2pack::name(w));
+                    d2pack::preview_primary=GameTime64+2*F1_0;
+                }else if(stock)g.primary=0;
+            }else{
+                const bool stock=player_info.secondary_ammo[static_cast<secondary_weapon_index>(slot)];
+                if(slot!=1 && g.ammo[slot] && (!stock || (!g.secondary && unsigned(player_info.Secondary_weapon.get_active())==slot))){
+                    switched=true;
+                    g.secondary=36+slot;
+                    wire::selected=false;
+                    HUD_init_message(HM_DEFAULT,"%s (%u)",d2pack::name(g.secondary),g.ammo[slot]);
+                    d2pack::preview_secondary=GameTime64+2*F1_0;
+                }else if(stock || (slot==1 && wire::ammo))g.secondary=0;
+            }
+        }
+        if (!switched && select_weapon > 4){
             const auto slot=static_cast<secondary_weapon_index>(select_weapon - 5);
             if(slot==secondary_weapon_index::homing && wire::active()){
                 wire::release();
@@ -354,7 +388,7 @@ static void do_weapon_n_item_stuff(object_array &Objects, control_info &Controls
                 do_secondary_weapon_select(player_info,slot);
             }
         }
-		else
+		else if(!switched)
 			do_primary_weapon_select(player_info, static_cast<primary_weapon_index>(weapon_num));
 	}
 #if DXX_BUILD_DESCENT == 2
@@ -2378,6 +2412,7 @@ window_event_result ReadControls(const d_level_shared_robot_info_state &LevelSha
                 auto &info = LevelUniqueObjectState.Objects.vmptr(get_local_player().objnum)->ctype.player_info;
                 if (info.Primary_weapon.get_active() != primary_weapon_index::laser)
                     do_primary_weapon_select(info, primary_weapon_index::laser);
+                if(d2pack::gear.primary>31)d2pack::gear.primary=0;
                 const auto message = laser_pattern::cycle(+(info.powerup_flags & player_flag::quad_lasers));
                 HUD_init_message_literal(HM_DEFAULT, {message, std::strlen(message)});
                 return window_event_result::handled;

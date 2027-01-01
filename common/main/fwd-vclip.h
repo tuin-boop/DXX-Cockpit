@@ -22,7 +22,7 @@ vclip_index build_vclip_index_from_untrusted(std::size_t i);
 #ifdef DXX_BUILD_DESCENT
 namespace dsx {
 
-using d_vclip_array = enumerated_array<vclip, /* VCLIP_MAXNUM = */ (DXX_BUILD_DESCENT == 1 ? 70 : (DXX_BUILD_DESCENT == 2 ? 110 : SIZE_MAX)), vclip_index>;
+using d_vclip_array = enumerated_array<vclip, /* VCLIP_MAXNUM = */ (DXX_BUILD_DESCENT == 1 ? 180 : (DXX_BUILD_DESCENT == 2 ? 110 : SIZE_MAX)), vclip_index>;
 extern d_vclip_array Vclip;
 }
 #endif

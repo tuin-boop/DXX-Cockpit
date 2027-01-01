@@ -10,6 +10,40 @@ Keep the executable, configuration, libraries and pyro.bin together.
 The game reads DESCENT.HOG and DESCENT.PIG from C:\Descent.
 Edit d1x.ini to change the data folder or remove -nojoystick to enable controllers.
 
+Optional Descent II pack
+
+In Options > Descent II pack, choose "Choose folder and enable..." and
+select the folder with DESCENT2.HAM (retail PC v3), DESCENT2.HOG,
+GROUPA.PIG and DESCENT2.S22. Restart after changing the setting. The
+pack uses the full Descent 1 game and the supported retail Descent II
+data. It starts off by default. No Descent II files are distributed.
+
+Start a new level in single player. Each eligible robot has a 30% chance
+to switch to one of 26 Descent II types matched by combat role. Bosses
+stay unchanged. The new robots use Descent 1 AI with adapted attacks,
+the same color tiers and a 45% chance to drop extra weapon supplies.
+Check the Robot Archive or the cockpit enemy monitor for details.
+
+Press the same number again to switch between weapons you own.
+
+1   Super Laser V / VI       6   Flash Missile
+2   Gauss Cannon             7   Guided Missile
+3   Helix Cannon             8   Smart Mine
+4   Phoenix Cannon           9   Mercury Missile
+5   Omega Cannon             0   Earthshaker
+
+A second Super Laser pickup upgrades V to VI. Shift+1 changes firing
+patterns. Gauss shares Vulcan ammo and the Alt turret. Omega draws energy
+to recharge. Press 5 again to alternate between Fusion and Omega when
+you own both. The console command "weapons" grants the full set.
+
+The Thief can steal a weapon, quad lasers or energy and flee. Destroy
+it to recover what it took.
+
+Keep a separate save before disabling the pack. With the pack off, its
+robots revert to Descent 1 models and the extra inventory is unavailable.
+Saving again in this mode writes the Descent 1 loadout.
+
 The ship counter shows spare lives. Each single-player respawn uses one.
 With no spares left, the next fatal hit ends the game. Collect extra-life
 pickups or earn another ship every 50,000 points.
@@ -34,6 +68,30 @@ Release Alt to look straight ahead. The aiming reticle hides during free look.
 The Vulcan has its own turret view. Other weapons fire forward. F3 cycles cockpit layouts.
 Choose full cockpit to use the remastered lighting and Alt free look.
 
+Robot variants
+Single-player robots keep their original type and weapons. New spawns
+roll a finish independently, including robots from materialization centers.
+The two bosses stay stock. Existing saves keep their current robots.
+Press V in the Robot Archive to cycle finishes. The enemy monitor shows
+the variant and remaining shields of the last robot you hit.
+
+Finish    Chance   Shields   Speed   Fire rate   Score   Bonus supplies
+Stock      60.0%      100%    100%        100%    100%   None
+Crimson    14.5%      110%    105%        110%    120%   25% chance of one
+Cobalt      9.5%      130%    106%        112%    150%   40% chance of one
+Jade        6.5%      140%    110%        116%    175%   55% chance of one
+Amber       4.2%      155%    112%        120%    200%   75% chance of one
+Violet      2.7%      175%    115%        125%    250%   One
+Ice         1.5%      195%    118%        130%    300%   One, 40% for another
+Arctic      0.8%      220%    122%        135%    375%   Two
+Onyx        0.3%      260%    125%        145%    500%   Three
+
+Speed and firing rate are relative to the robot's usual limits. Unarmed
+robots remain unarmed. Violet through Onyx have red outlines when visible.
+Cloaking still conceals a robot. These four tiers drop a shield boost first.
+Other bonus pickups can be shields, energy, Vulcan ammo or a concussion
+missile. Normal drops, including keys and Baby Spiders, are preserved.
+
 Robot Archive
 Choose Robot Archive from the main menu to inspect the 3D models in your
 Descent data files. The full game includes 24 entries, including both bosses.
@@ -41,7 +99,7 @@ Use Left/Right, the mouse wheel or Prev/Next to browse. Drag with the left
 mouse button or use WASD to rotate. Space toggles automatic rotation.
 R resets the view. Escape or right-click returns to the main menu.
 
-The archive uses the game's base shield and score values. Field reports
+The archive shows shields and score for the selected finish. Field reports
 and pilot notes draw on the original PTMC briefings and Insectoid's
 Descent robot guide at https://www.budwin.net/insectoid/dos/descent/d1robots.html
 
@@ -72,6 +130,10 @@ to return early and let the missile continue straight. Your ship can still
 take damage. Manual guidance is disabled in multiplayer and demos.
 
 Shield converter
+Options > Gameplay > Regenerative shields (up to 50) is off by default.
+In single-player, recover 5 shields per second after 5 seconds without damage.
+Regeneration costs no energy and leaves shields above 50 alone.
+
 Hold H in single-player to transfer 5 energy to shields per second at 1:1.
 The yellow energy center sound plays during transfer. Release H to stop. The converter keeps 100 energy in reserve and stops
 at 200 shields.
@@ -112,17 +174,15 @@ with a wider spray of green sparks. Both cast matching light when
 coloured dynamic lighting is enabled.
 Laser hits are tinted to the colour of the bolt.
 
-Engine exhaust and volumetric explosions
+Engine exhaust and classic explosions
 Hold Tab in the single-player cockpit and accelerate forward to see
 both engines flare. Move the mouse for a side view. The jets respond
 to thrust and cut out when you coast.
-Missiles, proximity mines and destroyed robots produce 3D fireballs,
-expanding shock fronts, sparks and embers. Weapon power and blast radius
-set the size. Smart Missiles include a portion of their homing payload.
-Each green Smart Missile projectile ends in its own smaller volumetric
-plasma burst with green sparks and a flash on nearby surfaces.
-Robot explosions scale with starting shields and body size. The Mega
-Missile remains the largest. Damage and blast radius are unchanged.
+Missiles, proximity mines and destroyed robots use classic animated
+sprites with sparks, embers, smoke, dynamic lighting and shockwaves.
+Mega Missiles, Earthshakers and large robots add staggered fireballs.
+The extra bursts leave damage and blast radius unchanged.
+Green Smart Missile projectiles keep their volumetric plasma bursts.
 These effects use the Particles setting in Remastered effects.
 
 Weapon effects

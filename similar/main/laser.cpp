@@ -34,6 +34,7 @@ COPYRIGHT 1993-1999 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 #include "digi.h"
 #include "object.h"
 #include "guided.h"
+#include "d2_pack.h"
 #include "laser_pattern.h"
 #include "cockpit_feed.h"
 #include "laser.h"
@@ -368,7 +369,7 @@ static imobjptridx_t create_weapon_object(weapon_id_type weapon_type, const vmse
 	obj->mtype.phys_info.thrust = {};
 
 	const auto bounce{wi.bounce};
-	if (bounce == weapon_info::bounce_type::always)
+	if (bounce == weapon_info::bounce_type::always || bounce == weapon_info::bounce_type::twice)
 		obj->mtype.phys_info.flags |= PF_BOUNCE;
 
 #if DXX_BUILD_DESCENT == 2
@@ -381,7 +382,6 @@ static imobjptridx_t create_weapon_object(weapon_id_type weapon_type, const vmse
 }
 }
 
-#if DXX_BUILD_DESCENT == 2
 namespace {
 //	-------------------------------------------------------------------------------------------------------------------------------
 //	***** HEY ARTISTS!! *****
@@ -414,9 +414,9 @@ constexpr vm_distance OMEGA_MAX_TRACKABLE_DIST{MAX_OMEGA_DIST}; //	An object mus
 
 // Delete omega blobs further away than MAX_OMEGA_DIST
 // Since last omega blob has VERY high velocity it's impossible to ensure a constant travel distance on varying FPS. So delete if they exceed their maximum distance.
-static int omega_cleanup(fvcobjptr &vcobjptr, const vmobjptridx_t weapon)
+[[maybe_unused]] static int omega_cleanup(fvcobjptr &vcobjptr, const vmobjptridx_t weapon)
 {
-	if (weapon->type != object_type::OBJ_WEAPON || get_weapon_id(weapon) != weapon_id_type::OMEGA_ID)
+	if (weapon->type != object_type::OBJ_WEAPON || get_weapon_id(weapon) != weapon_id_type{35})
 		return 0;
 	auto &weapon_laser_info = weapon->ctype.laser_info;
 	auto &obj = *vcobjptr(weapon_laser_info.parent_num);
@@ -437,7 +437,7 @@ int ok_to_do_omega_damage(const object &weapon)
 {
 	auto &Objects = LevelUniqueObjectState.Objects;
 	auto &vcobjptr = Objects.vcptr;
-	if (weapon.type != object_type::OBJ_WEAPON || get_weapon_id(weapon) != weapon_id_type::OMEGA_ID)
+	if (weapon.type != object_type::OBJ_WEAPON || get_weapon_id(weapon) != weapon_id_type{35})
 		return 1;
 	if (!(Game_mode & GM_MULTI))
 		return 1;
@@ -499,7 +499,7 @@ static bool create_omega_blobs(d_level_unique_object_state &LevelUniqueObjectSta
 	auto perturb_vec{make_random_vector()};
 	vm_vec_scale_add2(perturb_vec, parent_objp->orient.uvec, -F1_0/2);
 
-	Doing_lighting_hack_flag = lighting_hack::ignore_out_of_mine_location;	//	Ugly, but prevents blobs which are probably outside the mine from killing framerate.
+	// D1 uses the ordinary segment search.	//	Ugly, but prevents blobs which are probably outside the mine from killing framerate.
 
 	imobjptridx_t last_created_objnum{object_none};
 	for (const auto i : xrange(num_omega_blobs))
@@ -518,7 +518,7 @@ static bool create_omega_blobs(d_level_unique_object_state &LevelUniqueObjectSta
 		const auto &&segnum{find_point_seg(LevelSharedSegmentState, LevelUniqueSegmentState, temp_pos, last_segnum DXX_lighting_hack_pass_parameter)};
 		if (segnum != segment_none) {
 			last_segnum = segnum;
-			const auto &&objp = obj_weapon_create(LevelUniqueObjectState, LevelSharedSegmentState, LevelUniqueSegmentState, Weapon_info, weapon_id_type::OMEGA_ID, segnum, temp_pos, 0, render_type::RT_WEAPON_VCLIP);
+			const auto &&objp = obj_weapon_create(LevelUniqueObjectState, LevelSharedSegmentState, LevelUniqueSegmentState, Weapon_info, weapon_id_type{35}, segnum, temp_pos, 0, render_type::RT_WEAPON_VCLIP);
 			if (objp == object_none)
 				break;
 
@@ -544,11 +544,11 @@ static bool create_omega_blobs(d_level_unique_object_state &LevelUniqueObjectSta
 		vm_vec_add2(blob_pos, omega_delta_vector);
 	}
 
-	Doing_lighting_hack_flag = lighting_hack::normal;
+
 
 	//	Make last one move faster, but it's already moving at speed = F1_0*4.
 	if (last_created_objnum != object_none) {
-		vm_vec_scale(last_created_objnum->mtype.phys_info.velocity, Weapon_info[weapon_id_type::OMEGA_ID].speed[Difficulty_level]/4);
+		vm_vec_scale(last_created_objnum->mtype.phys_info.velocity, Weapon_info[weapon_id_type{35}].speed[Difficulty_level]/4);
 		last_created_objnum->movement_source = object::movement_type::physics;
 		return true;
 	}
@@ -570,6 +570,7 @@ fix get_omega_energy_consumption(const fix delta_charge)
 }
 
 // ---------------------------------------------------------------------------------
+#if DXX_BUILD_DESCENT == 2
 //	Call this every frame to recharge the Omega Cannon.
 void omega_charge_frame(player_info &player_info)
 {
@@ -1148,7 +1149,7 @@ static imobjptridx_t find_homing_object(const vms_vector &curpos, const vmobjptr
 #if DXX_BUILD_DESCENT == 2
 	if (tracker_id != weapon_id_type::OMEGA_ID)
 #endif
-		assert(Weapon_info[tracker_id].homing_flag);
+		assert(unsigned(tracker_id)==35 || Weapon_info[tracker_id].homing_flag);
 #endif
 
 	//	Find an object to track based on game mode (eg, whether in network play) and who fired it.
@@ -1175,12 +1176,13 @@ imobjptridx_t find_homing_object_complete(const vms_vector &curpos, const vmobjp
 	//	Contact Mike: This is a bad and stupid thing.  Who called this routine with an illegal laser type??
 #endif
 	{
-		if (!Weapon_info[tracker_id].homing_flag)
+		if (unsigned(tracker_id)!=35 && !Weapon_info[tracker_id].homing_flag)
 			throw std::logic_error("tracking without homing_flag");
 	}
 
 	const fix64 HOMING_MAX_TRACKABLE_DIST{F1_0 * 250};
 	const auto max_trackable_dist{
+        unsigned(tracker_id)==35?MAX_OMEGA_DIST_SQUARED:
 #if DXX_BUILD_DESCENT == 2
 		(tracker_id == weapon_id_type::OMEGA_ID)
 		? vm_distance_squared{(OMEGA_MAX_TRACKABLE_DIST * OMEGA_MAX_TRACKABLE_DIST)}
@@ -1189,6 +1191,7 @@ imobjptridx_t find_homing_object_complete(const vms_vector &curpos, const vmobjp
 		vm_distance_squared{HOMING_MAX_TRACKABLE_DIST * HOMING_MAX_TRACKABLE_DIST}
 	};
 	const auto min_trackable_dot{
+        unsigned(tracker_id)==35?OMEGA_MIN_TRACKABLE_DOT:
 #if DXX_BUILD_DESCENT == 2
 		(tracker_id == weapon_id_type::OMEGA_ID)
 		? OMEGA_MIN_TRACKABLE_DOT
@@ -1356,7 +1359,7 @@ static imobjptridx_t Laser_player_fire_spread_delay(const d_robot_info_array &Ro
 	auto pnt{&Player_ship->gun_points[gun_num]};
 	const auto gun_point{vm_vec_build_rotated(*pnt, vm_transposed_matrix(obj->orient))};
 	auto LaserPos{vm_vec_build_add(obj->pos, gun_point)};
-    const bool mounted=laser_type==weapon_id_type::VULCAN_ID && obj==ConsoleObject && pyro::gunner();
+    const bool mounted=(laser_type==weapon_id_type::VULCAN_ID || unsigned(laser_type)==32) && obj==ConsoleObject && pyro::gunner();
     auto aim=obj->orient;
     if(mounted){
         const vulcan_mount gun(*obj,true);
@@ -1430,7 +1433,7 @@ static imobjptridx_t Laser_player_fire_spread_delay(const d_robot_info_array &Ro
 		return object_none;
 
 #ifdef DXX_DESKTOP_FX
-    if(laser_type==weapon_id_type::VULCAN_ID){
+    if(laser_type==weapon_id_type::VULCAN_ID || unsigned(laser_type)==32){
         if(obj==ConsoleObject){pyro::flash=1.f;pyro::spin=1.f;}
         const float pos[]={f2fl(LaserPos.x),f2fl(LaserPos.y),f2fl(LaserPos.z)};
         const float dir[]={f2fl(LaserDir.x),f2fl(LaserDir.y),f2fl(LaserDir.z)};
@@ -1605,7 +1608,14 @@ void Laser_do_weapon_sequence(const d_robot_info_array &Robot_info, const vmobjp
 	auto &vmobjptr = Objects.vmptr;
 	assert(obj->control_source == object::control_type::weapon);
 
-	if (obj->lifeleft < 0 ) {		// We died of old age
+	if(obj->id==38 && GameTime64>obj->ctype.laser_info.creation_time+F1_0){
+        auto &targets=Objects.vcptridx;
+        range_for(const auto &&t,targets)
+            if(t->type==object_type::OBJ_ROBOT && t->segnum==obj->segnum && vm_vec_dist(t->pos,obj->pos)<i2f(20)){
+                obj->lifeleft=-1;break;
+            }
+    }
+    if (obj->lifeleft < 0 ) {		// We died of old age
 		obj->flags |= OF_SHOULD_BE_DEAD;
 		if ( Weapon_info[get_weapon_id(obj)].damage_radius )
 			explode_badass_weapon(Robot_info, obj, obj->pos);
@@ -1830,6 +1840,104 @@ namespace dsx {
 //	--------------------------------------------------------------------------------------------------
 // Assumption: This is only called by the actual console player, not for network players
 
+static bool fire_pack_primary(const vmobjptridx_t parent_objp,unsigned w){
+    auto &g=d2pack::gear;
+    auto &pi=parent_objp->ctype.player_info;
+    const auto id=static_cast<weapon_id_type>(w);
+    const auto &info=Weapon_info[id];
+    const int cost=w==35?0:get_weapon_energy_usage_with_difficulty(info,GameUniqueState.Difficulty_level);
+    const int ammo=w==32?std::max(1,int(info.ammo_usage)):0;
+    if(pi.energy<cost || pi.vulcan_ammo<ammo){g.primary=0;return false;}
+    if(w==35 && g.charge<OMEGA_BASE_TIME)return false;
+    auto shot=[&](player_gun_number gun,int x=0,int y=0,bool sound=true){
+        return Laser_player_fire_spread(LevelSharedRobotInfoState.Robot_info,parent_objp,id,gun,x,y,
+            sound?weapon_sound_flag::audible:weapon_sound_flag::silent,parent_objp->orient.fvec,object_none);
+    };
+    constexpr auto center=player_gun_number::center;
+    if(w==35){
+
+        const auto &&weapon_objp=shot(player_gun_number::_1);
+        if(weapon_objp==object_none)return false;
+        const auto firing_pos=weapon_objp->pos;
+        vms_vector goal_pos{};
+        const auto &&lock_objnum = find_homing_object(firing_pos, weapon_objp);
+
+	const auto &&firing_segnum{find_point_seg(LevelSharedSegmentState, LevelUniqueSegmentState, firing_pos, Segments.vmptridx(parent_objp->segnum) DXX_lighting_hack_pass_parameter)};
+
+	// -- if ((Last_omega_muzzle_flash_time + F1_0/4 < GameTime) || (Last_omega_muzzle_flash_time > GameTime)) {
+	// -- 	do_muzzle_stuff(firing_segnum, firing_pos);
+	// -- 	Last_omega_muzzle_flash_time = GameTime;
+	// -- }
+
+	//	Delete the original object.  Its only purpose in life was to determine which object to home in on.
+	obj_delete(LevelUniqueObjectState, Segments, weapon_objp);
+
+    if (lock_objnum == object_none || vm_vec_dist2(firing_pos,lock_objnum->pos)>MAX_OMEGA_DIST_SQUARED) {
+		fvi_info		hit_data;
+		const auto perturbed_fvec{vm_vec_scale_add(parent_objp->orient.fvec, make_random_vector(), F1_0 / 16)};
+		goal_pos = vm_vec_scale_add(firing_pos, perturbed_fvec, MAX_OMEGA_DIST);
+		if (firing_segnum == segment_none)
+			return false;
+		const auto fate = find_vector_intersection(fvi_query{
+			firing_pos,
+			goal_pos,
+			fvi_query::unused_ignore_obj_list,
+			&LevelUniqueObjectState,
+			&LevelSharedRobotInfoState.Robot_info,
+			FQ_IGNORE_POWERUPS | FQ_TRANSPOINT,		//what about trans walls???
+			parent_objp,
+		}, firing_segnum, 0, hit_data);
+		if (fate != fvi_hit_type::None)
+		{
+			Assert(hit_data.hit_seg != segment_none);		//	How can this be?  We went from inside the mine to outside without hitting anything?
+			goal_pos = hit_data.hit_pnt;
+		}
+	} else {
+		goal_pos = lock_objnum->pos;
+    }
+
+	//	This is where we create a pile of omega blobs!
+	if (!create_omega_blobs(LevelUniqueObjectState, LevelSharedSegmentState, LevelUniqueSegmentState, Weapon_info, GameUniqueState.Difficulty_level, firing_segnum, firing_pos, goal_pos, parent_objp))
+		return false;
+
+
+        // Keep the original damage probes. The visible arc ends at the near
+        // surface of a locked robot, not at its hidden center.
+        auto end=goal_pos;
+        if(lock_objnum!=object_none && vm_vec_dist2(firing_pos,lock_objnum->pos)<=MAX_OMEGA_DIST_SQUARED){
+            const auto back=vm_vec_build_sub(firing_pos,goal_pos);
+            const auto distance=vm_vec_dist(firing_pos,goal_pos);
+            if(distance>0)
+                vm_vec_scale_add2(end,vm_vec_normalized_quick(back),std::min(static_cast<fix>(distance/2),lock_objnum->size*4/5));
+        }
+        auto &arc=remaster::omega;
+        arc.fired=GameTime64;
+        arc.end[0]=f2fl(end.x);
+        arc.end[1]=f2fl(end.y);
+        arc.end[2]=f2fl(end.z);
+        g.charge-=OMEGA_BASE_TIME;
+        g.omega_time=GameTime64+F1_0/3;
+    }else if(w==34){
+        const auto first=shot(player_gun_number::_0)!=object_none;
+        if(shot(player_gun_number::_1,0,0,!first)==object_none && !first)return false;
+    }else if(w==33){
+        if(shot(center)==object_none)return false;
+        const double a=(g.phase++%8)*.3926990817;
+        for(int i:{-2,-1,1,2})shot(center,int(i*4096*std::cos(a)),int(i*4096*std::sin(a)),false);
+    }else if(shot(center,(d_rand()-16384)/40,(d_rand()-16384)/40)==object_none)return false;
+    pi.energy-=cost;
+    pi.vulcan_ammo-=ammo;
+    if(w==35){
+        // Keep D2's fractional frame overrun, but never bank shots while idle.
+        auto &next=pi.Next_laser_fire_time;
+        if(GameTime64-next>FrameTime)next=GameTime64;
+        next+=OMEGA_BASE_TIME;
+    }else
+        pi.Next_laser_fire_time=GameTime64+std::max<int>(F1_0/40,info.fire_wait);
+    cockpit_feed::fire(w==32?.25f:.42f);
+    return true;
+}
+
 void do_laser_firing_player(object &plrobj)
 {
 	auto &Objects = LevelUniqueObjectState.Objects;
@@ -1841,7 +1949,15 @@ void do_laser_firing_player(object &plrobj)
 
 	auto &player_info = plrobj.ctype.player_info;
 	const auto Primary_weapon{player_info.Primary_weapon};
-	const auto weapon_index{Primary_weapon_to_weapon_info[Primary_weapon]};
+	auto &w=d2pack::gear.primary;
+    if(w && player_info.Primary_weapon.get_active()!=primary_weapon_index::laser)w=0;
+    if(w>=32){
+        while(player_info.Next_laser_fire_time<=GameTime64){
+            if(!fire_pack_primary(vmobjptridx(get_local_player().objnum),w) || w!=35)break;
+        }
+        return;
+    }
+    const auto weapon_index{w?static_cast<weapon_id_type>(w):Primary_weapon_to_weapon_info[Primary_weapon]};
 	int ammo_used{Weapon_info[weapon_index].ammo_usage};
 	const auto uses_vulcan_ammo{weapon_index_uses_vulcan_ammo(Primary_weapon)};
 
@@ -2006,6 +2122,8 @@ int do_laser_firing(vmobjptridx_t objp, const primary_weapon_index weapon_num, c
 					/* Invalid laser level.  Cancel the shot. */
 					return 0;
 			}
+            if(objp==ConsoleObject && (d2pack::gear.primary==30 || d2pack::gear.primary==31))
+                weapon_type=static_cast<weapon_id_type>(d2pack::gear.primary);
             if(const auto barrels=(flags>>8)&15u){
                 bool fired=false;
                 for(unsigned i=0;i<4;++i){
@@ -2274,7 +2392,7 @@ static void create_smart_children(object_array &Objects, const vmobjptridx_t obj
 #if DXX_BUILD_DESCENT == 1
 		if (parent.type == object_type::OBJ_PLAYER)
 		{
-			blob_id = weapon_id_type::PLAYER_SMART_HOMING_ID;
+			blob_id = unsigned(get_weapon_id(objp))==40?weapon_id_type{54}:unsigned(get_weapon_id(objp))==38?weapon_id_type{47}:weapon_id_type::PLAYER_SMART_HOMING_ID;
 		} else {
 			blob_id = ((N_weapon_types<weapon_id_type::ROBOT_SMART_HOMING_ID)?(weapon_id_type::PLAYER_SMART_HOMING_ID):(weapon_id_type::ROBOT_SMART_HOMING_ID)); // NOTE: Shareware & reg 1.0 do not have their own Smart structure for bots. It was introduced in 1.4 to make Smart blobs from lvl 7 boss easier to dodge. So if we do not have this type, revert to player's Smart behaviour..,
 		}
@@ -2316,7 +2434,7 @@ void create_weapon_smart_children(const vmobjptridx_t objp)
 	auto &Objects = LevelUniqueObjectState.Objects;
 	const auto wid{get_weapon_id(objp)};
 #if DXX_BUILD_DESCENT == 1
-	if (wid != weapon_id_type::SMART_ID)
+	if (wid != weapon_id_type::SMART_ID && unsigned(wid)!=38 && unsigned(wid)!=40 && unsigned(wid)!=57)
 #elif DXX_BUILD_DESCENT == 2
 	if (Weapon_info[wid].children == weapon_id_type::unspecified)
 #endif
@@ -2381,10 +2499,12 @@ void do_missile_firing(const secondary_weapon_index weapon, const vmobjptridx_t 
 	const bool guided=wire::selected && weapon==secondary_weapon_index::homing && wire::ammo &&
         !(Game_mode&GM_MULTI) && Newdemo_state==ND_STATE_NORMAL;
     auto &secondary_weapon_ammo=player_info.secondary_ammo[weapon];
-    if (guided || secondary_weapon_ammo)
+    auto &g=d2pack::gear;
+    const unsigned extra=d2pack::alternate_launch?g.secondary:0;
+    if (guided || secondary_weapon_ammo || extra)
 	{
-		const auto weapon_index{Secondary_weapon_to_weapon_info[weapon]};
-		const auto base_weapon_gun{Secondary_weapon_to_gun_num[weapon]};
+		const auto weapon_index{extra?static_cast<weapon_id_type>(extra):guided && d2pack::ready?weapon_id_type{37}:Secondary_weapon_to_weapon_info[weapon]};
+        const auto base_weapon_gun{extra?(extra==38?player_gun_number::_7:player_gun_number::_4):Secondary_weapon_to_gun_num[weapon]};
 		auto &Missile_gun = plrobj.ctype.player_info.missile_gun;
 		const auto weapon_gun{(base_weapon_gun == player_gun_number::_4)
 			? static_cast<player_gun_number>(static_cast<uint8_t>(base_weapon_gun) + (gun_flag = (Missile_gun & 1)))
@@ -2418,12 +2538,17 @@ void do_missile_firing(const secondary_weapon_index weapon, const vmobjptridx_t 
 
 		if(guided){
             wire::launch(*objnum);
+            objnum->mtype.phys_info.flags &= ~PF_BOUNCE;
             wire::preview_until=0;
             objnum->ctype.laser_info.track_goal=object_none;
             objnum->mtype.phys_info.thrust={};
             objnum->mtype.phys_info.velocity=vm_vec_copy_scale(objnum->orient.fvec,wire::speed);
             objnum->lifeleft=i2f(12);
             if(!--wire::ammo)wire::selected=false;
+            return;
+        }
+        if(extra){
+            if(!--g.ammo[extra-36])g.secondary=0;
             return;
         }
         -- secondary_weapon_ammo;

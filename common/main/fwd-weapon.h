@@ -60,7 +60,7 @@ struct weapon_info;
 #define WEAPON_DEFAULT_LIFETIME     (F1_0*12)   // Lifetime of an object if a bozo forgets to define it.
 
 #if DXX_BUILD_DESCENT == 1
-constexpr std::integral_constant<unsigned, 30> MAX_WEAPON_TYPES{};
+constexpr std::integral_constant<unsigned, 70> MAX_WEAPON_TYPES{};
 
 constexpr std::integral_constant<unsigned, 5> MAX_PRIMARY_WEAPONS{};
 constexpr std::integral_constant<unsigned, 5> MAX_SECONDARY_WEAPONS{};

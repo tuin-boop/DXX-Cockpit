@@ -47,6 +47,9 @@ COPYRIGHT 1993-1999 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 #include "weapon_smoke.h"
 #include <cmath>
 #include "robot.h"
+#include "robot_variants.h"
+#include "d2_pack.h"
+#include "hudmsg.h"
 #include "sounds.h"
 #include "player.h"
 #include "gauges.h"
@@ -79,9 +82,12 @@ COPYRIGHT 1993-1999 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 #if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 #include "dqvr.h"	/* Descent Quest: sparks from explosions (quest/engine/dqvr/dqfx.cpp) */
 #include "piggy.h"
+extern int DescentQuest_vr_eye;
 #include <span>
 #include <string_view>
 #endif
+
+#include "common/3d/globvars.h"
 
 using std::min;
 
@@ -705,7 +711,7 @@ static imobjptridx_t object_create_explosion_with_damage(const d_robot_info_arra
 #endif
 									if (apply_damage_to_robot(Robot_info, obj_iter, damage, parent))
 										if (obj_explosion_origin != object_none && parent == get_local_player().objnum)
-											add_points_to_score(ConsoleObject->ctype.player_info, Robot_info[get_robot_id(obj_iter)].score_value, Game_mode);
+											add_points_to_score(ConsoleObject->ctype.player_info, robot_variant::points(Robot_info[get_robot_id(obj_iter)].score_value,obj_iter->variant), Game_mode);
 								}
 #if DXX_BUILD_DESCENT == 2
 								if (obj_explosion_origin != object_none && Robot_info[get_robot_id(obj_iter)].companion && !(obj_explosion_origin->type == object_type::OBJ_WEAPON && Weapon_info[get_weapon_id(obj_explosion_origin)].flash))
@@ -797,11 +803,24 @@ imobjptridx_t object_create_badass_explosion(const d_robot_info_array &Robot_inf
 {
 	auto &Objects{LevelUniqueObjectState.Objects};
 	auto &vmobjptridx{Objects.vmptridx};
+    bool layered=false;
     if(objp!=object_none && objp->type==object_type::OBJ_WEAPON){
         const auto id=get_weapon_id(objp);
         const auto &weapon=Weapon_info[id];
+        layered=weapon.damage_radius>0 && (id==weapon_id_type::MEGA_ID ||
+            id==weapon_id_type::ROBOT_MEGA_ID || unsigned(id)==40);
+        if(unsigned(id)==36 || unsigned(id)==50){
+            range_for(const auto &&t,vmobjptridx){
+                if(t->segnum!=segnum || vm_vec_dist(t->pos,position)>=i2f(50))continue;
+                if(t->type==object_type::OBJ_ROBOT && Robot_info[get_robot_id(t)].boss_flag==boss_robot_id::None)
+                    t->d2_cooldown=GameTime64+i2f(2);
+                if(t==ConsoleObject)PALETTE_FLASH_ADD(18,18,18);
+            }
+        }
+        if(unsigned(id)==40)cockpit_feed::hit(.85f);
         // Ignore laser hits on volatile walls. Only explosive warheads contribute.
-        if(weapon.damage_radius>0){
+        // Both Gauss rounds have splash damage but use their own D2 impact clip.
+        if(weapon.damage_radius>0 && unsigned(id)!=32 && unsigned(id)!=52){
             const auto difficulty=GameUniqueState.Difficulty_level;
             float power=f2fl(weapon.strength[difficulty]);
             if(id==weapon_id_type::SMART_ID)
@@ -814,6 +833,8 @@ imobjptridx_t object_create_badass_explosion(const d_robot_info_array &Robot_inf
     }
 	const imobjptridx_t rval{object_create_explosion_with_damage(Robot_info, Vclip, vmobjptridx, objp, segnum, position, size, vclip_type, maxdamage, maxdistance, maxforce, parent)};
 
+    if (rval != object_none)
+        rval->layered_blast=layered;
 	if ((objp != object_none) && (objp->type == object_type::OBJ_WEAPON))
 		create_weapon_smart_children(objp);
 	return rval;
@@ -882,8 +903,40 @@ static void object_create_debris(fvmsegptridx &vmsegptridx, const object_base &p
 void draw_fireball(const d_vclip_array &Vclip, grs_canvas &canvas, const vcobjptridx_t obj)
 {
 	const auto lifeleft{obj->lifeleft};
-	if (lifeleft > 0)
-		draw_vclip_object(canvas, obj, lifeleft, Vclip[get_fireball_id(obj)]);
+    if (lifeleft <= 0)
+        return;
+    const auto &clip=Vclip[get_fireball_id(obj)];
+    draw_vclip_object(canvas,obj,lifeleft,clip);
+    if (!obj->layered_blast || !clip.num_frames || clip.play_time<=0 || lifeleft>clip.play_time)
+        return;
+
+    // A Mega's own clip is a ring. Keep it intact and layer the classic
+    // concussion fireball inside it. No extra physics, damage or object slots.
+    const auto &fire=Vclip[vclip_index::volatile_wall_hit];
+    if (!fire.num_frames)return;
+    const auto elapsed=clip.play_time-lifeleft;
+    const auto &view=::dcx::Unscaled_matrix;
+    bool ring=false;
+#if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
+    ring=descentquest_shockwave(clip);
+    if (DescentQuest_vr_eye>=0)
+        dqvr_set_sprite(DQVR_SPRITE,std::min(1.2f*f2fl(obj->size),5.f));
+#endif
+    const fix radius=ring?obj->size/2:obj->size;
+    for (const int side : {0,-1,1}){
+        if (!side && !ring)continue;
+        const fix delay=clip.play_time*(side<0?3:side?7:0)/22;
+        if (elapsed<delay)continue;
+        const auto frame=static_cast<unsigned>((int64_t(elapsed-delay)*fire.num_frames)/(clip.play_time-delay));
+        object_base burst{};
+        burst.type=object_type::OBJ_FIREBALL;
+        burst.id=underlying_value(vclip_index::volatile_wall_hit);
+        burst.size=side?radius*2/3:radius;
+        burst.pos=vm_vec_scale_add(obj->pos,view.rvec,side*radius/2);
+        vm_vec_scale_add2(burst.pos,view.uvec,-side*radius/5);
+        vm_vec_scale_add2(burst.pos,view.fvec,-radius/10);
+        draw_object_blob(GameBitmaps,*Viewer,canvas,burst,fire.frames[frame]);
+    }
 }
 
 namespace {
@@ -1439,7 +1492,7 @@ static bool drop_robot_egg(const d_robot_info_array &Robot_info, const contained
 //				new_pos.y += (d_rand()-16384)*7;
 //				new_pos.z += (d_rand()-16384)*6;
 
-				const auto rid{id.robot};
+				const auto rid=static_cast<robot_id>(d2pack::replacement(unsigned(id.robot)));
 				auto &robptr{Robot_info[rid]};
 				const auto &&objp{robot_create(Robot_info, rid, segnum, new_pos, &vmd_identity_matrix, Polygon_models[robptr.model_num].rad, ai_behavior::AIB_NORMAL)};
 				if (objp == object_none)
@@ -1474,7 +1527,9 @@ static bool drop_robot_egg(const d_robot_info_array &Robot_info, const contained
 
 				obj.mtype.phys_info.flags |= (PF_LEVELLING);
 
-				obj.shields = robptr.strength;
+				obj.d2_origin=unsigned(id.robot)<24?unsigned(id.robot):d2pack::fallback(unsigned(id.robot));
+				obj.variant = robot_variant::roll(robptr.boss_flag != boss_robot_id::None);
+				obj.shields = robot_variant::hp(robptr.strength, obj.variant);
 
 				ai_local *const ailp{&obj.ctype.ai_info.ail};
 				ailp->player_awareness_type = player_awareness_type_t::PA_WEAPON_ROBOT_COLLISION;
@@ -1636,10 +1691,11 @@ static void maybe_delete_object(object_base &del_obj)
 //	-------------------------------------------------------------------------------------------------------
 //blow up an object.  Takes the object to destroy, and the point of impact
 // Called at the visible breakup, never when the delay placeholder is created.
-static void robot_blast(const d_robot_info_array &robots,const object &robot)
+static void robot_blast(const d_robot_info_array &robots,const object &robot,object &explosion)
 {
     if(robot.type!=object_type::OBJ_ROBOT)return;
     const auto &ri=robots[get_robot_id(robot)];
+    explosion.layered_blast=robot.size>=i2f(5);
     const float hp=std::max(0.f,f2fl(ri.strength));
     const float sizeFactor=std::clamp(.15f+.023f*std::sqrt(hp)+.025f*f2fl(robot.size),.28f,.88f);
     const float center[]={f2fl(robot.pos.x),f2fl(robot.pos.y),f2fl(robot.pos.z)};
@@ -1675,7 +1731,7 @@ void explode_object(d_level_unique_object_state &LevelUniqueObjectState, const d
 			return;
 		}
 
-        robot_blast(Robot_info,*hitobj);
+        robot_blast(Robot_info,*hitobj,*expl_obj);
 
 		//don't make debris explosions have physics, because they often
 		//happen when the debris has hit the wall, so the fireball is trying
@@ -1739,7 +1795,7 @@ void do_explosion_sequence(const d_robot_info_array &Robot_info, object &obj)
 			return object_create_explosion_without_damage(Vclip, vmsegptridx(del_obj->segnum), spawn_pos, fixmul(del_obj->size, EXPLOSION_SCALE), vclip_num);
 		}()};
 
-        if(expl_obj!=object_none)robot_blast(Robot_info,*del_obj);
+        if(expl_obj!=object_none)robot_blast(Robot_info,*del_obj,*expl_obj);
 
 		if (del_obj->contains.count > 0 && !(Game_mode & GM_MULTI)) { // Multiplayer handled outside of this code!!
 			//	If dropping a weapon that the player has, drop energy instead, unless it's vulcan, in which case drop vulcan ammo.
@@ -1768,6 +1824,45 @@ void do_explosion_sequence(const d_robot_info_array &Robot_info, object &obj)
 		}
 
 		auto &robptr{Robot_info[get_robot_id(del_obj)]};
+		if (d2pack::ready && del_obj->type==object_type::OBJ_ROBOT && d2pack::imported(del_obj->id) && !(Game_mode&GM_MULTI)){
+            const auto loot=del_obj->d2_stolen;
+            if(loot){
+                auto &pi=ConsoleObject->ctype.player_info;
+                if(loot==1)pi.powerup_flags|=player_flag::quad_lasers;
+                else if(loot<=5)pi.primary_weapon_flags|=1u<<(loot-1);
+                else if(loot==6)pi.energy=std::min(MAX_ENERGY,pi.energy+i2f(10));
+                else if(loot>=32 && loot<=35)d2pack::gear.owned|=1u<<(loot-30);
+                HUD_init_message_literal(HM_DEFAULT,"Recovered stolen equipment");
+            }
+            if(d_rand()<14746 && std::cmp_less(Highest_object_index,+MAX_USED_OBJECTS)){
+                constexpr unsigned table[]={30,30,30,32,32,33,33,34,34,35,36,36,37,38,38,39,39,40};
+                auto w=table[d_rand()*std::size(table)/32768];
+                const auto &&drop=drop_powerup(LevelUniqueObjectState,LevelSharedSegmentState,LevelUniqueSegmentState,Vclip,
+                    powerup_type_t::POW_ENERGY,del_obj->mtype.phys_info.velocity,del_obj->pos,vmsegptridx(del_obj->segnum),false);
+                if(drop!=object_none){
+                    drop->ctype.powerup_info.count=d2pack::drop_tag+w;
+                    const auto clip=static_cast<vclip_index>(d2pack::pickup_clip[w-30]);
+                    if(Vclip.valid_index(clip)){
+                        drop->rtype.vclip_info.vclip_num=clip;
+                        drop->rtype.vclip_info.frametime=Vclip[clip].frame_time;
+                        drop->rtype.vclip_info.framenum=0;
+                    }
+                }
+            }
+        }
+        // Bonus supplies are separate from scripted keys, robot eggs and normal drops.
+        if (del_obj->type == object_type::OBJ_ROBOT && del_obj->variant && !(Game_mode & GM_MULTI)) {
+            const auto bonus = robot_variant::get(del_obj->variant).bonus;
+            const int pickups = bonus/100 + (d_rand()*100 < (bonus%100)*32768);
+            for (int i=0; i<pickups; ++i) {
+                if (std::cmp_greater_equal(Highest_object_index,+MAX_USED_OBJECTS)) break;
+                const int roll = d_rand()*100/32768;
+                const auto item = (i==0 && bonus>=100) || roll<55 ? powerup_type_t::POW_SHIELD_BOOST :
+                    roll<85 ? powerup_type_t::POW_ENERGY : roll<95 ? powerup_type_t::POW_VULCAN_AMMO : powerup_type_t::POW_MISSILE_1;
+                if(drop_powerup(LevelUniqueObjectState, LevelSharedSegmentState, LevelUniqueSegmentState, Vclip,
+                        item, del_obj->mtype.phys_info.velocity, del_obj->pos, vmsegptridx(del_obj->segnum), false)==object_none)break;
+            }
+        }
 		if (const auto exp2_sound_num{robptr.exp2_sound_num}; exp2_sound_num != sound_effect::None)
 			digi_link_sound_to_pos(exp2_sound_num, vmsegptridx(del_obj->segnum), sidenum_t::WLEFT, spawn_pos, 0, F1_0);
 			//PLAY_SOUND_3D( Robot_info[del_obj->id].exp2_sound_num, spawn_pos, del_obj->segnum  );

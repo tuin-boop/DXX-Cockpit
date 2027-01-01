@@ -57,6 +57,8 @@ COPYRIGHT 1993-1999 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 #include "hostage.h"
 #include "sounds.h"
 #include "robot.h"
+#include "robot_variants.h"
+#include "d2_pack.h"
 #include "weapon.h"
 #include "player.h"
 #include "gauges.h"
@@ -179,7 +181,7 @@ static void collide_robot_and_controlcen(const d_robot_info_array &, object_base
 namespace dsx {
 g3s_lrgb bolt_color(const object_base &weapon);
 namespace {
-imobjptridx_t weapon_hit(const object &weapon,const vmsegptridx_t seg,const vms_vector &pos,fix size,vclip_index clip)
+imobjptridx_t weapon_hit(const object &weapon,const vmsegptridx_t seg,const vms_vector &pos,fix size,vclip_index clip,bool robot_hit=false)
 {
     const auto id=get_weapon_id(weapon);
     const bool smart=id==weapon_id_type::PLAYER_SMART_HOMING_ID || id==weapon_id_type::ROBOT_SMART_HOMING_ID;
@@ -193,11 +195,26 @@ imobjptridx_t weapon_hit(const object &weapon,const vmsegptridx_t seg,const vms_
         }
         return object_none;
     }
+    // A robot's large generic hit clip used to replace the laser spark.
+    if(id<=weapon_id_type::LASER_ID_L4){
+        const auto &bolt=Weapon_info[id];
+        if(Vclip.valid_index(bolt.wall_hit_vclip))clip=bolt.wall_hit_vclip;
+        size=std::min(size,bolt.impact_size);
+    }
     static constexpr energy_impact green{{.012f,1.f,.095f},true};
     static constexpr energy_impact blue{{.035f,.31f,1.f},false};
-    const auto impact=id==weapon_id_type::PLASMA_ID ? &green :
+    static constexpr energy_impact white{{.8f,.9f,1.f},false},gold{{1.f,.7f,.08f},false};
+    energy_impact laser_spark{};
+    const bool direct=robot_hit && id<=weapon_id_type::LASER_ID_L4;
+    if(direct){
+        const auto color=bolt_color(weapon);
+        const float peak=std::max({1,color.r,color.g,color.b});
+        laser_spark={{color.r/peak,color.g/peak,color.b/peak},false};
+        size=std::min(size,i2f(2))*3/4;
+    }
+    const auto impact=direct?&laser_spark:unsigned(id)==30?&white:unsigned(id)==31?&gold:id==weapon_id_type::PLASMA_ID ? &green :
         id==weapon_id_type::SPREADFIRE_ID ? &blue : nullptr;
-    if(impact){
+    if(impact && !direct){
         const auto &laser=Weapon_info[weapon_id_type::LASER_ID_L1];
         if(Vclip.valid_index(laser.wall_hit_vclip))clip=laser.wall_hit_vclip;
         size=std::min(size,laser.impact_size*(impact==&green?4:3)/5);
@@ -334,7 +351,7 @@ static void apply_force_damage(const d_robot_info_array &Robot_info, const vmobj
 			const auto console{ConsoleObject};
 			if ((other_type == object_type::OBJ_PLAYER && other_obj == console) ||
 				(other_type == object_type::OBJ_WEAPON && laser_parent_is_player(vcobjptr, other_obj->ctype.laser_info, *console)))
-				add_points_to_score(console->ctype.player_info, robptr.score_value, Game_mode);
+				add_points_to_score(console->ctype.player_info, robot_variant::points(robptr.score_value,obj->variant), Game_mode);
 			break;
 		}
 
@@ -1105,9 +1122,7 @@ static window_event_result collide_weapon_and_wall(
 
 	} else {
 		// This is a robot's laser
-#if DXX_BUILD_DESCENT == 2
-		if (!(weapon->mtype.phys_info.flags & PF_BOUNCE))
-#endif
+        if (!(weapon->mtype.phys_info.flags & PF_BOUNCE))
 			weapon->flags |= OF_SHOULD_BE_DEAD;
 	}
 
@@ -1547,6 +1562,7 @@ int apply_damage_to_robot(const d_robot_info_array &Robot_info, const vmobjptrid
     // pointer to an object slot after its robot has been destroyed.
     if(damage>0 && killer_objnum==get_local_player().objnum && !(Game_mode&GM_MULTI)){
         cockpit_feed::enemy={robot,robot->signature,static_cast<unsigned>(get_robot_id(robot)),true};
+        cockpit_feed::enemy.variant=robot->variant;
     }
 
 #if DXX_BUILD_DESCENT == 2
@@ -1845,13 +1861,21 @@ static void collide_robot_and_weapon(const d_robot_info_array &Robot_info, const
 			multi_robot_request_change(robot, get_player_id(vcobjptr(weapon->ctype.laser_info.parent_num)));
 
 		std::pair<fix, vclip_index> explosion_size_and_vclip;
-		if ((Vclip.valid_index(robptr.exp1_vclip_num) && (explosion_size_and_vclip = {(robot->size / 2 * 3) / 4, robptr.exp1_vclip_num}, true))
+		const auto bolt_id=get_weapon_id(weapon);
+        const bool player_laser=bolt_id<=weapon_id_type::LASER_ID_L4 || unsigned(bolt_id)==30 || unsigned(bolt_id)==31;
+        const auto &bolt_info=Weapon_info[bolt_id];
+        // Use the imported Omega hit animation before the generic robot explosion.
+        if ((unsigned(bolt_id)==35 && Vclip.valid_index(bolt_info.robot_hit_vclip) &&
+                (explosion_size_and_vclip={bolt_info.impact_size,bolt_info.robot_hit_vclip},true)) ||
+            (player_laser && Vclip.valid_index(bolt_info.wall_hit_vclip) &&
+                (explosion_size_and_vclip={bolt_info.impact_size,bolt_info.wall_hit_vclip},true)) ||
+            (unsigned(bolt_id)!=32 && unsigned(bolt_id)!=52 && Vclip.valid_index(robptr.exp1_vclip_num) && (explosion_size_and_vclip = {(robot->size / 2 * 3) / 4, robptr.exp1_vclip_num}, true))
 #if DXX_BUILD_DESCENT == 2
 			|| (Vclip.valid_index(wi->robot_hit_vclip) && (explosion_size_and_vclip = {wi->impact_size, wi->robot_hit_vclip}, true))
 #endif
 			)
 		{
-			const auto &&expl_obj = weapon_hit(*weapon, vmsegptridx(weapon->segnum), collision_point, explosion_size_and_vclip.first, explosion_size_and_vclip.second);
+			const auto &&expl_obj = weapon_hit(*weapon, vmsegptridx(weapon->segnum), collision_point, explosion_size_and_vclip.first, explosion_size_and_vclip.second,true);
 
 		if (expl_obj != object_none)
 				obj_attach(Objects, robot, expl_obj);
@@ -1879,7 +1903,7 @@ static void collide_robot_and_weapon(const d_robot_info_array &Robot_info, const
 				bump_two_objects(Robot_info, robot, weapon, 0);		//only bump if not dead. no damage from bump
 			else if (laser_parent_is_player(vcobjptr, weapon->ctype.laser_info, *ConsoleObject))
 			{
-				add_points_to_score(ConsoleObject->ctype.player_info, robptr.score_value, Game_mode);
+				add_points_to_score(ConsoleObject->ctype.player_info, robot_variant::points(robptr.score_value,robot->variant), Game_mode);
 				detect_escort_goal_accomplished(robot);
 			}
 		}
@@ -2266,6 +2290,8 @@ void apply_damage_to_player(object &playerobj, const icobjptridx_t killer, const
 			return;
 		}
 		const auto shields = (playerobj.shields -= damage);
+		if (damage > 0)
+			restart_shield_regen_delay();
         if(damage>0)cockpit_feed::damage=std::max(cockpit_feed::damage,std::min(1.f,.23f+f2fl(damage)*.041f));
 
 		if (shields < 0)

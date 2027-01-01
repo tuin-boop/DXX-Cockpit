@@ -44,6 +44,9 @@ COPYRIGHT 1993-1999 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 #include "physfsx.h"
 #include "physfs-serial.h"
 #include "robot.h"
+#include "robot_variants.h"
+#include "d2_pack.h"
+#include "hudmsg.h"
 #include "bm.h"
 #include "weapon.h"
 #include "physics.h"
@@ -1015,6 +1018,7 @@ static void set_next_fire_time(object &objp, ai_local &ailp, const robot_info &r
 		ailp.rapidfire_count = 0;
 		ailp.next_fire = robptr.firing_wait[Difficulty_level];
 	}
+	ailp.next_fire = robot_variant::wait(ailp.next_fire, objp.variant);
 #elif DXX_BUILD_DESCENT == 2
 	//	For guys in snipe mode, they have a 50% shot of getting this shot in free.
 	if (gun_num != robot_gun_number::_0 || robptr.weapon_type2 == weapon_none)
@@ -1072,7 +1076,40 @@ void do_ai_robot_hit_attack(const d_robot_info_array &Robot_info, const vmobjptr
 			if (!(player_info.powerup_flags & player_flag::cloaked))
 				if (vm_vec_dist_quick(plrobj.pos, robot->pos) < robot->size + plrobj.size + F1_0*2)
 				{
-					collide_player_and_nasty_robot(Robot_info, playerobj, robot, collision_point);
+					if(d2pack::ready && playerobj==ConsoleObject && robot->id==42){
+                        if(!robot->d2_stolen){
+                            auto &g=d2pack::gear;
+                            if(g.primary && g.primary!=30 && g.primary!=31){
+                                robot->d2_stolen=g.primary;
+                                g.owned&=~(1u<<(g.primary-30));g.primary=0;
+                            }else if(+(player_info.powerup_flags&player_flag::quad_lasers)){
+                                player_info.powerup_flags&=~player_flag::quad_lasers;robot->d2_stolen=1;
+                            }else{
+                                for(int i=4;i>0;--i)if(player_info.primary_weapon_flags&(1u<<i)){
+                                    player_info.primary_weapon_flags&=~(1u<<i);
+                                    player_info.Primary_weapon=primary_weapon_index::laser;
+                                    robot->d2_stolen=1+i;break;
+                                }
+                            }
+                            if(!robot->d2_stolen && player_info.energy>=i2f(10)){
+                                robot->d2_stolen=6;player_info.energy-=i2f(10);
+                            }
+                            if(robot->d2_stolen){
+                                HUD_init_message_literal(HM_DEFAULT,"Thief! Destroy it to recover your gear");
+                                robot->ctype.ai_info.behavior=ai_behavior::AIB_RUN_FROM;
+                                robot->ctype.ai_info.ail.mode=ai_mode::AIM_RUN_FROM_OBJECT;
+                            }
+                        }
+                    }else{
+                        collide_player_and_nasty_robot(Robot_info, playerobj, robot, collision_point);
+                        if(d2pack::ready && robot->id==44){
+                            player_info.energy=std::max(0,player_info.energy-i2f(7));
+                            HUD_init_message_literal(HM_DEFAULT,"E-Bandit drained energy");
+                        }
+                        if(d2pack::ready && (robot->id==49||robot->id==56)){
+                            apply_damage_to_robot(Robot_info,robot,robot->shields+1,playerobj);
+                        }
+                    }
 #if DXX_BUILD_DESCENT == 2
 					if (robptr.energy_drain) {
 						/* Most melee robots do not have the energy drain ability. */
@@ -1355,9 +1392,19 @@ static void ai_fire_laser_at_player(const d_robot_info_array &Robot_info, const 
 player_led: ;
 #endif
 
-	const auto weapon_type = get_robot_weapon(robptr, gun_num);
+	const auto extra=obj->id<64?d2pack::secondary_shot[obj->id]:0;
+    const auto weapon_type = extra && extra!=255 && gun_num==robot_gun_number::_0 ?
+        static_cast<weapon_id_type>(extra):get_robot_weapon(robptr, gun_num);
 
 	Laser_create_new_easy(Robot_info, fire_vec, fire_point, obj, weapon_type, weapon_sound_flag::audible);
+    if(obj->id==29 || obj->id==26){
+        const int count=obj->id==26?2:1;
+        const auto axis=obj->id==26?vm_vec_scale_add(obj->orient.rvec,obj->orient.uvec,gun_num==robot_gun_number::_0?F1_0:-F1_0):obj->orient.rvec;
+        for(int i=-count;i<=count;++i)if(i){
+            const auto dir=vm_vec_normalized(vm_vec_scale_add(fire_vec,axis,i*F1_0/16));
+            Laser_create_new_easy(Robot_info,dir,fire_point,obj,weapon_type,weapon_sound_flag::silent);
+        }
+    }
 
 #if DXX_USE_MULTIPLAYER
 	if (+(Game_mode & GM_MULTI))
@@ -1413,7 +1460,7 @@ static void move_towards_vector(const robot_info &robptr, object_base &objp, con
 	}
 
 	const auto speed = vm_vec_mag_quick(velocity);
-	fix max_speed = robptr.max_speed[Difficulty_level];
+	fix max_speed = robot_variant::speed(robptr.max_speed[Difficulty_level], objp.variant);
 
 	//	Green guy attacks twice as fast as he moves away.
 #if DXX_BUILD_DESCENT == 1
@@ -1501,7 +1548,7 @@ static void move_around_player(const d_robot_info_array &Robot_info, const vmobj
 			if (!robptr.strength)
 				damage_scale = F1_0;
 			else
-				damage_scale = fixdiv(objp->shields, robptr.strength);
+				damage_scale = fixdiv(objp->shields, robot_variant::hp(robptr.strength, objp->variant));
 			if (damage_scale > F1_0)
 				damage_scale = F1_0;		//	Just in case...
 			else if (damage_scale < 0)
@@ -1516,7 +1563,7 @@ static void move_around_player(const d_robot_info_array &Robot_info, const vmobj
 	pptr->velocity.z += evade_vector.z;
 
 	const auto speed = vm_vec_mag_quick(pptr->velocity);
-	if (speed > robptr.max_speed[Difficulty_level]) {
+	if (speed > robot_variant::speed(robptr.max_speed[Difficulty_level], objp->variant)) {
 		pptr->velocity.x = (pptr->velocity.x*3)/4;
 		pptr->velocity.y = (pptr->velocity.y*3)/4;
 		pptr->velocity.z = (pptr->velocity.z*3)/4;
@@ -1544,7 +1591,7 @@ static void move_away_from_player(const d_robot_info_array &Robot_info, const vm
 
 	auto &robptr = Robot_info[get_robot_id(objp)];
 	const auto Difficulty_level = GameUniqueState.Difficulty_level;
-	if (speed > robptr.max_speed[Difficulty_level])
+	if (speed > robot_variant::speed(robptr.max_speed[Difficulty_level], objp->variant))
 	{
 		pptr->velocity.x = (pptr->velocity.x*3)/4;
 		pptr->velocity.y = (pptr->velocity.y*3)/4;
@@ -2213,7 +2260,8 @@ static imobjptridx_t create_gated_robot(const d_robot_info_array &Robot_info, co
 
 	objp->mtype.phys_info.flags |= (PF_LEVELLING);
 
-	objp->shields = robptr.strength;
+	objp->variant = robot_variant::roll(robptr.boss_flag != boss_robot_id::None);
+	objp->shields = robot_variant::hp(robptr.strength, objp->variant);
 	objp->matcen_creator = BOSS_GATE_MATCEN_NUM;	//	flag this robot as having been created by the boss.
 
 #if DXX_BUILD_DESCENT == 2
@@ -3293,6 +3341,7 @@ static bool skip_ai_for_time_splice(const vcobjptridx_t robot, const robot_info 
 // --------------------------------------------------------------------------------------------------------------------
 void do_ai_frame(const d_level_shared_robot_info_state &LevelSharedRobotInfoState, const vmobjptridx_t obj)
 {
+    if(obj->d2_cooldown && obj->d2_cooldown>GameTime64)return;
 	auto &LevelSharedVertexState = LevelSharedSegmentState.get_vertex_state();
 	auto &Vertices = LevelSharedVertexState.get_vertices();
 	const auto Difficulty_level = GameUniqueState.Difficulty_level;

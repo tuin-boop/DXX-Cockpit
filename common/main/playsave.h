@@ -211,6 +211,7 @@ struct player_config : prohibit_void_ptr<>
 	bool EscortHotKeys;
 #endif
 	bool PersistentDebris;
+	bool RegenerativeShields{};
 	bool PRShot;
 	ubyte NoRedundancy;
 	ubyte MultiMessages;

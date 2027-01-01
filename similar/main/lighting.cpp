@@ -457,7 +457,9 @@ static g3s_lrgb compute_light_emission(const d_robot_info_array &Robot_info, d_l
 		case object_type::OBJ_WEAPON:
 		{
 			const auto wid = get_weapon_id(objp);
-			const fix tval = Weapon_info[wid].light;
+			// Several overlapping chains of Omega damage probes can be alive
+            // at once. Keep their combined light from bleaching the hull.
+            const fix tval = unsigned(wid)==35 ? Weapon_info[wid].light/12 : Weapon_info[wid].light;
 			if (wid == weapon_id_type::FLARE_ID)
 				light_intensity = 2 * (min(tval, objp.lifeleft) + ((static_cast<fix>(GameTime64) ^ Obj_light_xlate[obj.get_unchecked_index() % Obj_light_xlate.size()]) & 0x3fff));
 			else

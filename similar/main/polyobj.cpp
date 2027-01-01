@@ -35,6 +35,7 @@ COPYRIGHT 1993-1999 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 
 #include "inferno.h"
 #include "robot.h"
+#include "robot_variants.h"
 #include "vecmat.h"
 #include "cntrlcen.h"
 #include "interp.h"
@@ -664,7 +665,9 @@ void draw_model_picture(grs_canvas &canvas, const polymodel &mn, const vms_angve
 	dqvr_set_model_textures(1);
 	DescentQuest_model_picture = true;
 #endif
-	draw_polygon_model(canvas, draw_tmap, temp_pos, temp_orient, nullptr, mn, 0, lrgb, nullptr, alternate_textures{});
+	robot_variant::render(robot_variant::paint,[&]{
+        draw_polygon_model(canvas, draw_tmap, temp_pos, temp_orient, nullptr, mn, 0, lrgb, nullptr, alternate_textures{});
+    });
 #if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 	DescentQuest_model_picture = 0;
 	dqvr_set_model_textures(0);

@@ -345,6 +345,8 @@ static void read_object(const vmobjptr_t obj, const NamedPHYSFS_File f, int vers
 {
 	DXX_POISON_MEMORY(std::span<object>(&*obj, 1), 0xfd);
 	obj->signature = object_signature_t{0};
+	obj->variant = 0;
+    obj->d2_origin=obj->d2_stolen=0;obj->d2_cooldown=0;
 	obj->type = build_valid_object_type_from_untrusted(PHYSFSX_readU8(f));
 	obj->id             = PHYSFSX_readU8(f);
 

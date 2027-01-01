@@ -166,6 +166,7 @@ COPYRIGHT 1993-1999 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 #define TOGGLES_HEADER_TEXT "[toggles]"
 #define TOGGLES_BOMBGAUGE_NAME_TEXT "bombgauge"
 #define TOGGLES_ESCORTHOTKEYS_NAME_TEXT "escorthotkeys"
+#define TOGGLES_REGENERATIVESHIELDS_NAME_TEXT "regenerativeshields"
 #define TOGGLES_PERSISTENTDEBRIS_NAME_TEXT "persistentdebris"
 #define TOGGLES_PRSHOT_NAME_TEXT "prshot"
 #define TOGGLES_NOREDUNDANCY_NAME_TEXT "noredundancy"
@@ -343,6 +344,7 @@ void new_player_config()
 	PlayerCfg.GuidebotNameReal = PlayerCfg.GuidebotName;
 	PlayerCfg.EscortHotKeys = true;
 #endif
+	PlayerCfg.RegenerativeShields = false;
 	PlayerCfg.PersistentDebris = false;
 	PlayerCfg.PRShot = false;
 	PlayerCfg.NoRedundancy = 0;
@@ -587,6 +589,11 @@ static void read_player_dxx(const char *filename)
 				{
 					const auto l = strtoul(value, 0, 10);
 					PlayerCfg.SPGameplayOptions.AutosaveInterval = std::chrono::seconds(l);
+				}
+				if(!strcmp(line,TOGGLES_REGENERATIVESHIELDS_NAME_TEXT))
+				{
+					if (const auto r{convert_integer<uint8_t>(value)}; r)
+						PlayerCfg.RegenerativeShields = *r != 0;
 				}
 				if(!strcmp(line,TOGGLES_PERSISTENTDEBRIS_NAME_TEXT))
 				{
@@ -968,6 +975,7 @@ static int write_player_dxx(const char *filename)
 		PHYSFSX_printf(fout, TOGGLES_THIEF_NO_ENERGY_WEAPONS_SP "=%i\n", PlayerCfg.ThiefModifierFlags & ThiefModifier::NoEnergyWeapons);
 #endif
 		PHYSFSX_printf(fout, TOGGLES_AUTOSAVE_INTERVAL_SP "=%i\n", PlayerCfg.SPGameplayOptions.AutosaveInterval.count());
+		PHYSFSX_printf(fout,TOGGLES_REGENERATIVESHIELDS_NAME_TEXT "=%i\n",PlayerCfg.RegenerativeShields);
 		PHYSFSX_printf(fout,TOGGLES_PERSISTENTDEBRIS_NAME_TEXT "=%i\n",PlayerCfg.PersistentDebris);
 		PHYSFSX_printf(fout,TOGGLES_PRSHOT_NAME_TEXT "=%i\n",PlayerCfg.PRShot);
 		PHYSFSX_printf(fout,TOGGLES_NOREDUNDANCY_NAME_TEXT "=%i\n",PlayerCfg.NoRedundancy);

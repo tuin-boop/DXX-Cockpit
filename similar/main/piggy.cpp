@@ -633,7 +633,7 @@ properties_init_result properties_init(d_level_shared_robot_info_state &LevelSha
 	else if (GameArg.EdiNoBm || (!PHYSFS_exists("BITMAPS.TBL") && !PHYSFSX_exists_ignorecase(bitmaps_bin_basename)))
 	{
 		properties_read_cmp(LevelSharedRobotInfoState, Vclip, Piggy_fp);	// Note connection to above if!!!
-		range_for (auto &i, GameBitmapXlat)
+		range_for (auto &i, partial_range(GameBitmapXlat,1800u))
 		{
 			const auto bi = GameBitmapXlat.valid_index(PHYSFSX_readSLE16(Piggy_fp));
 			i = bi ? *bi : bitmap_index::None;

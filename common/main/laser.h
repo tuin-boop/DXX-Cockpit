@@ -153,6 +153,7 @@ namespace dsx {
 
 static constexpr uint8_t is_proximity_bomb_or_player_smart_mine(const weapon_id_type id)
 {
+    if(unsigned(id)==38)return 38;
 	switch (id)
 	{
 #if DXX_BUILD_DESCENT == 2
@@ -170,6 +171,7 @@ static constexpr uint8_t is_proximity_bomb_or_player_smart_mine(const weapon_id_
 
 static constexpr uint8_t is_proximity_bomb_or_player_smart_mine_or_placed_mine(const weapon_id_type id)
 {
+    if(unsigned(id)==38)return 38;
 	switch (id)
 	{
 #if DXX_BUILD_DESCENT == 2

@@ -76,6 +76,8 @@ COPYRIGHT 1993-1999 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 #include "args.h"
 #include "gameseq.h"
 #include "pyro.h"
+#include <random>
+#include <chrono>
 #include "gamefont.h"
 #include "newmenu.h"
 #include "hudmsg.h"
@@ -86,6 +88,8 @@ COPYRIGHT 1993-1999 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 #include "fireball.h"
 #include "kconfig.h"
 #include "robot.h"
+#include "robot_variants.h"
+#include "d2_pack.h"
 #include "automap.h"
 #include "cntrlcen.h"
 #include "powerup.h"
@@ -685,7 +689,7 @@ static void init_player_stats_level(player &plr, object &plrobj, const secret_re
 // Setup player for a brand-new ship
 void init_player_stats_new_ship(const playernum_t pnum)
 {
-    if(pnum==Player_num){wire::reset();laser_pattern::reset();cockpit_feed::enemy={};}
+    if(pnum==Player_num){wire::reset();d2pack::gear.reset();laser_pattern::reset();cockpit_feed::enemy={};}
 	auto &Objects = LevelUniqueObjectState.Objects;
 	auto &vmobjptridx = Objects.vmptridx;
 	auto &plr = *vcplayerptr(pnum);
@@ -2189,6 +2193,26 @@ window_event_result StartNewLevelSub(const d_robot_info_array &Robot_info, const
 	}
 
 	gameseq_remove_unused_players(Robot_info);
+    // Swap only the robot chassis. Preserve the level's position, scripted
+    // contents and triggers, then let init_ai_objects initialise the new AI.
+    if(d2pack::ready && !(Game_mode & GM_MULTI) && Newdemo_state==ND_STATE_NORMAL){
+        for(auto &o:LevelUniqueObjectState.Objects.vmptr){
+            if(o.type!=object_type::OBJ_ROBOT || Robot_info[get_robot_id(o)].boss_flag!=boss_robot_id::None)continue;
+            const auto replace=d2pack::replacement(o.id);
+            if(replace==o.id)continue;
+            o.d2_origin=o.id;
+            o.id=replace;
+            const auto &ri=Robot_info[get_robot_id(o)];
+            o.rtype.pobj_info.model_num.dsx=ri.model_num;
+            o.rtype.pobj_info.anim_angles={};
+            o.rtype.pobj_info.subobj_flags=0;
+            o.rtype.pobj_info.tmap_override=texture_index{UINT16_MAX};
+            o.size=LevelSharedPolygonModelState.Polygon_models[ri.model_num].rad;
+            o.mtype.phys_info.mass=ri.mass;o.mtype.phys_info.drag=ri.drag;
+            if(ri.attack_type || o.ctype.ai_info.behavior==ai_behavior::AIB_RUN_FROM)
+                o.ctype.ai_info.behavior=ai_behavior::AIB_NORMAL;
+        }
+    }
 
 	Game_suspended = 0;
 
@@ -2351,6 +2375,7 @@ window_event_result StartNewLevel(int level_num)
 	hide_menus();
 
 	GameTime64 = 0;
+	restart_shield_regen_delay();
 	/* Autosave is permitted immediately on entering a new level */
 	state_set_immediate_autosave(GameUniqueState);
 	ThisLevelTime = {};
@@ -2517,7 +2542,8 @@ void copy_defaults_to_robot(const d_robot_info_array &Robot_info, object_base &o
 		shields = shields / (NDL + 3) * (Difficulty_level != Difficulty_level_type::_0 ? underlying_value(Difficulty_level) + 4 : 2);
 	}
 #endif
-	objp.shields = shields;
+	objp.variant = robot_variant::roll(robptr.boss_flag != boss_robot_id::None);
+	objp.shields = robot_variant::hp(shields, objp.variant);
 }
 
 namespace {
@@ -2578,4 +2604,53 @@ static void StartLevel(int random_flag)
 }
 
 }
+}
+
+unsigned robot_variant::roll(const bool boss)
+{
+#if DXX_BUILD_DESCENT == 1 && !defined(DXX_DESCENTQUEST)
+    using namespace dcx;
+    using namespace dsx;
+    if (!boss && !(Game_mode & GM_MULTI) && Newdemo_state != ND_STATE_PLAYBACK) {
+        // Keep cosmetic/spawn rolls independent of AI randomness.
+        static std::mt19937 rng(std::chrono::steady_clock::now().time_since_epoch().count());
+        return choose(std::uniform_int_distribution<int>(0,999)(rng));
+    }
+#else
+    (void)boss;
+#endif
+    return 0;
+}
+
+
+unsigned d2pack::replacement(const unsigned original)
+{
+    using namespace dcx;
+    using namespace dsx;
+    if(!ready || original>=24 || original==17 || original==23 ||
+       +(Game_mode & GM_MULTI) || Newdemo_state!=ND_STATE_NORMAL)return original;
+    static std::mt19937 rng(std::chrono::steady_clock::now().time_since_epoch().count());
+    if(std::uniform_int_distribution<int>(0,99)(rng)>=30)return original;
+    // Patrols and firing platforms keep their combat role. Smaller bots
+    // take over narrow passages and larger chassis only use heavy slots.
+    auto pick=[&](std::initializer_list<unsigned> options){
+        return *(options.begin()+std::uniform_int_distribution<unsigned>(0,options.size()-1)(rng));
+    };
+    switch(original){
+        case 0:case 12:return pick({43,48,51});
+        case 1:case 21:return pick({40,44,49,56});
+        case 2:return pick({30,48});
+        case 3:case 4:return pick({37,38,39,41,63});
+        case 5:return 55;
+        case 6:return pick({54,55});
+        case 7:case 10:case 13:return pick({42,49,56});
+        case 8:case 11:case 20:return pick({24,25,28,29,39});
+        case 9:return pick({26,27,30,47});
+        case 14:return pick({41,50,63});
+        case 15:case 16:return pick({30,47,51,53});
+        case 18:return 54;
+        case 19:return pick({27,36,37});
+        case 22:return pick({24,26,28,29,36});
+        default:return original;
+    }
 }

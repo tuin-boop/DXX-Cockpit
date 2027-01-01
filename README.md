@@ -14,6 +14,49 @@ Fly the Pyro-GX in the original **Descent** from a 3D cockpit on a Windows PC. L
 
 Use a 64-bit Windows PC with OpenGL 3.3 compatibility support. The optional media player also needs the Vulkan loader supplied by graphics drivers.
 
+## Optional Descent II pack
+
+In Options > Descent II pack, choose "Choose folder and enable..." and
+select the folder with DESCENT2.HAM (retail PC v3), DESCENT2.HOG,
+GROUPA.PIG and DESCENT2.S22. Restart after changing the setting. The
+pack uses the full Descent 1 game and the supported retail Descent II
+data. It starts off by default. No Descent II files are distributed.
+
+Start a new level in single player. Each eligible robot has a 30% chance
+to switch to one of 26 Descent II types matched by combat role. Bosses
+stay unchanged. The new robots use Descent 1 AI with adapted attacks,
+the same color tiers and a 45% chance to drop extra weapon supplies.
+Check the Robot Archive or the cockpit enemy monitor for details.
+
+Press the same number again to switch between weapons you own.
+
+```text
+1   Super Laser V / VI       6   Flash Missile
+2   Gauss Cannon             7   Guided Missile
+3   Helix Cannon             8   Smart Mine
+4   Phoenix Cannon           9   Mercury Missile
+5   Omega Cannon             0   Earthshaker
+```
+
+A second Super Laser pickup upgrades V to VI. Shift+1 changes firing
+patterns. Gauss shares Vulcan ammo and the Alt turret. Omega draws energy
+to recharge. Press 5 again to alternate between Fusion and Omega when
+you own both. The console command "weapons" grants the full set.
+
+The Thief can steal a weapon, quad lasers or energy and flee. Destroy
+it to recover what it took.
+
+Keep a separate save before disabling the pack. With the pack off, its
+robots revert to Descent 1 models and the extra inventory is unavailable.
+Saving again in this mode writes the Descent 1 loadout.
+
+## Classic explosions
+
+Missiles and robots use the original animated sprites with sparks,
+embers, smoke, dynamic lighting and shockwaves. Mega Missiles,
+Earthshakers and large robots get staggered bursts. The extra bursts
+are visual only.
+
 ## Music volume
 
 Under **Options → Sound Effects & Music**, use Left and Right for fine adjustments in steps of 1/128. Space raises the volume ten steps and Backspace lowers it ten steps. The slider shows the percentage and keeps your previous setting.
@@ -29,6 +72,33 @@ and rescued hostages. The level stays as you left it. You get 100 shields,
 at least 100 energy and three seconds of protection. If the reactor is
 down, respawning restarts the escape countdown with at least two minutes left.
 
+## Robot variants
+
+Single-player robots keep their original type and weapons. New spawns
+roll a finish independently, including robots from materialization centers.
+The two bosses stay stock. Existing saves keep their current robots.
+Press V in the Robot Archive to cycle finishes. The enemy monitor shows
+the variant and remaining shields of the last robot you hit.
+
+~~~
+Finish    Chance   Shields   Speed   Fire rate   Score   Bonus supplies
+Stock      60.0%      100%    100%        100%    100%   None
+Crimson    14.5%      110%    105%        110%    120%   25% chance of one
+Cobalt      9.5%      130%    106%        112%    150%   40% chance of one
+Jade        6.5%      140%    110%        116%    175%   55% chance of one
+Amber       4.2%      155%    112%        120%    200%   75% chance of one
+Violet      2.7%      175%    115%        125%    250%   One
+Ice         1.5%      195%    118%        130%    300%   One, 40% for another
+Arctic      0.8%      220%    122%        135%    375%   Two
+Onyx        0.3%      260%    125%        145%    500%   Three
+~~~
+
+Speed and firing rate are relative to the robot's usual limits. Unarmed
+robots remain unarmed. Violet through Onyx have red outlines when visible.
+Cloaking still conceals a robot. These four tiers drop a shield boost first.
+Other bonus pickups can be shields, energy, Vulcan ammo or a concussion
+missile. Normal drops, including keys and Baby Spiders, are preserved.
+
 ## Robot Archive
 Choose Robot Archive from the main menu to inspect the 3D models in your
 Descent data files. The full game includes 24 entries, including both bosses.
@@ -36,7 +106,7 @@ Use Left/Right, the mouse wheel or Prev/Next to browse. Drag with the left
 mouse button or use WASD to rotate. Space toggles automatic rotation.
 R resets the view. Escape or right-click returns to the main menu.
 
-The archive uses the game's base shield and score values. Field reports
+The archive shows shields and score for the selected finish. Field reports
 and pilot notes draw on the original PTMC briefings and Insectoid's
 Descent robot guide at https://www.budwin.net/insectoid/dos/descent/d1robots.html
 
@@ -53,6 +123,7 @@ Descent robot guide at https://www.budwin.net/insectoid/dos/descent/d1robots.htm
 | Hold Tab and move the mouse | Orbit the ship in third person. Tap Tab for the automap. |
 | Shift+1 | Select lasers and cycle volleys, alternating pairs (quad only) and single barrels. Works while firing in single-player. |
 | 7 | Switch between homing and guided missiles. Use secondary fire to launch, then steer with the mouse. Press 7 again in flight to release guidance. |
+| Options > Gameplay > Regenerative shields (up to 50) | In single-player, recover 5 shields per second after 5 seconds without damage. Costs no energy. Off by default per pilot. |
 | Hold H | Convert 5 energy into 5 shields per second in single-player. Stops at 100 energy or 200 shields. |
 | Hold F briefly | Toggle the forward-facing ship light. |
 | Backtick | Open the single-player console. Tab lists commands. Cheats reset your score. |

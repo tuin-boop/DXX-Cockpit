@@ -61,6 +61,8 @@ COPYRIGHT 1993-1999 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 #include "credits.h"
 #include "polyobj.h"
 #include "robot.h"
+#include "robot_variants.h"
+#include "d2_pack.h"
 #include "state.h"
 #include "mission.h"
 #include "songs.h"
@@ -1289,6 +1291,7 @@ static void gameplay_config();
 	DXX_MENUITEM(VERB, MENU, TXT_CONTROLS_, controls)	\
 	DXX_MENUITEM(VERB, MENU, "Graphics...", graphics)	\
 	DXX_MENUITEM(VERB, MENU, "Gameplay...", misc)	\
+    DXX_MENUITEM(VERB, MENU, "Descent II pack...", d2pack_options) \
     DXX_MENUITEM(VERB, MENU, "Cockpit media...", photo) \
 
 #endif
@@ -1383,6 +1386,22 @@ window_event_result options_menu::event_handler(const d_event &event)
 				case options_menu_items::controls:
 					input_config();
 					break;
+                case options_menu_items::d2pack_options:
+                {
+                    const auto choice=nm_messagebox(menu_title{"Descent II pack"},
+                        {"Choose folder and enable...","Enable","Disable","Cancel"},
+                        "Single-player robots and weapons\n%s\n%.46s\nRestart after changes.",
+                        d2pack::status.c_str(),d2pack::folder.c_str());
+                    if(choice<0||choice>2)break;
+                    const auto path=choice==0?d2pack::pick_folder():d2pack::folder;
+                    if(path.empty())break;
+                    if(d2pack::configure(path,choice!=2))
+                        nm_messagebox(menu_title{"Descent II pack"},{TXT_OK},
+                            "Pack %s. Restart the game to apply.",choice!=2?"enabled":"disabled");
+                    else nm_messagebox(menu_title{"Descent II pack"},{TXT_OK},
+                            "%s\nSelect your Descent II data folder.\nDescent 1 remains playable.",d2pack::status.c_str());
+                    break;
+                }
                 case options_menu_items::photo:
                 {
                     const auto choice=nm_messagebox(menu_title{"Cockpit media"},
@@ -3366,6 +3385,7 @@ constexpr float DESCENTQUEST_TURN_STEP = 0.05f;
 #else
 #define DXX_DESCENTQUEST_GAMEPLAY_FIRST(VERB)	\
 	DXX_MENUITEM(VERB, CHECK, "Ship auto-leveling",opt_autolevel, PlayerCfg.AutoLeveling)	\
+	DXX_MENUITEM(VERB, CHECK, "Regenerative shields (up to 50)",opt_regenshields,PlayerCfg.RegenerativeShields)	\
 	DXX_MENUITEM(VERB, CHECK, "Persistent Debris",opt_persist_debris,PlayerCfg.PersistentDebris)	\
 	DXX_MENUITEM(VERB, CHECK, "No Rankings (Multi)",opt_noranking,PlayerCfg.NoRankings)	\
 	DXX_MENUITEM(VERB, CHECK, "Free Flight in Automap",opt_freeflight, PlayerCfg.AutomapFreeFlight)	\

@@ -40,15 +40,19 @@ static panel_signal draw_enemy_monitor(grs_canvas &canvas)
     }else{
         // Tactical estimates in the same ID order as the archive. The
         // original briefings only rate a subset of the full roster.
-        static constexpr unsigned ratings[]={2,2,2,0,1,3,3,2,1,3,1,1,2,0,0,3,3,4,2,2,1,2,2,4};
+        static constexpr unsigned ratings[]={2,2,2,0,1,3,3,2,1,3,1,1,2,0,0,3,3,4,2,2,1,2,2,4,1,2,2,3,1,2,3,0,0,0,0,0,2,1,1,1,2,1,2,3,2,0,0,3,3,1,2,3,0,3,3,3,1,0,0,0,0,0,0,1};
         static_assert(std::size(ratings)==std::size(dossiers));
         static constexpr const char *names[]={"LOW","MEDIUM","HIGH","SEVERE","BOSS"};
         static constexpr unsigned colors[]={0x82f68a,0xffd66b,0xff9255,0xff584a,0xff4444};
         const auto id=target.type;
         const auto &r=LevelSharedRobotInfoState.Robot_info[static_cast<robot_id>(id)];
-        const auto rating=id<std::size(ratings)?ratings[id]:2;
+        const unsigned base=id<std::size(ratings)?ratings[id]:2;
+        const auto rating=base==4?4:std::min(3u,base+(target.variant>=5?2u:target.variant?1u:0u));
         const auto *file=id<std::size(dossiers)?&dossiers[id]:nullptr;
-        color(0x91ffdb);hud_text(92,152.5f,53,4.2f,file?file->name:"UNKNOWN");
+        char title[64];
+        const auto &tier=robot_variant::get(target.variant);
+        std::snprintf(title,sizeof(title),"%s%s%s",target.variant?tier.name:"",target.variant?" ":"",file?file->name:"UNKNOWN");
+        color(target.variant>=5?0xff6565:0x91ffdb);hud_text(92,152.5f,53,4.2f,title);
         color(0x66bcb3);hud_text(107,160,20,3.5f,"THREAT");
         color(colors[rating]);hud_text(107,165,21,4.3f,names[rating]);
         color(0x66bcb3);hud_text(107,172,21,3.5f,"SHIELD");
@@ -57,7 +61,7 @@ static panel_signal draw_enemy_monitor(grs_canvas &canvas)
         std::snprintf(value,sizeof(value),"%d",f2i(hp));
         color(0x9cffb1);hud_text(107,176.5f,20,4.5f,value);
         color(0x194439);rect(97,182,20,1.3f);
-        color(0x73f0ab);rect(97,182,20*std::clamp(float(hp)/std::max(1,r.strength),0.f,1.f),1.3f);
+        color(0x73f0ab);rect(97,182,20*std::clamp(float(hp)/std::max(1,robot_variant::hp(r.strength,target.variant)),0.f,1.f),1.3f);
         color(target.destroyed?0xff8045:0xffd077);
         hud_text(92,188,52,3.8f,target.destroyed?"DESTROYED":file?file->weapon:"UNKNOWN");
     }
@@ -75,7 +79,9 @@ static panel_signal draw_enemy_monitor(grs_canvas &canvas)
         glPushAttrib(GL_SCISSOR_BIT);
         glEnable(GL_SCISSOR_TEST);glScissor(x,SHEIGHT-y-h,w,h);
         const vms_angvec angle{-1400,0,static_cast<fixang>(GameTime64/5)};
+        robot_variant::paint=target.variant;
         draw_model_picture(bay,LevelSharedPolygonModelState.Polygon_models[model],angle);
+        robot_variant::paint=0;
         // The small instrument loses detail in shadow. Lift only the model.
         glPushAttrib(GL_ALL_ATTRIB_BITS);
         glDisable(GL_TEXTURE_2D);glDisable(GL_DEPTH_TEST);glDisable(GL_LIGHTING);

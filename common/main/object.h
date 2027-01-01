@@ -417,6 +417,10 @@ struct object_base
 	fix     size;           // 3d size of object - for collision detection
 	fix     shields;        // Starts at maximum, when <0, object dies..
 	contained_object_parameters contains;
+	uint8_t variant{};
+    uint8_t d2_origin{}, d2_stolen{};
+    bool layered_blast{}; // Render-only, never added to the save or network record.
+    fix64 d2_cooldown{};
 	sbyte   matcen_creator; // Materialization center that created this object, high bit set if matcen-created
 	fix     lifeleft;       // how long until goes away, or 7fff if immortal
 	// -- Removed, MK, 10/16/95, using lifeleft instead: int     lightlevel;

@@ -93,7 +93,7 @@ bitmap_index piggy_find_bitmap(std::span<const char> name);
 void piggy_load_level_data();
 
 #if DXX_BUILD_DESCENT == 1
-constexpr std::integral_constant<unsigned, 1800> MAX_BITMAP_FILES{};
+constexpr std::integral_constant<unsigned, 2500> MAX_BITMAP_FILES{};
 #define PIGGY_PC_SHAREWARE 2
 #elif DXX_BUILD_DESCENT == 2
 // Upped for CD Enhanced

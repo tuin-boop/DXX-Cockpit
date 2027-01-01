@@ -38,6 +38,7 @@ COPYRIGHT 1993-1999 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 #include "inferno.h"
 #include "object.h"
 #include "guided.h"
+#include "d2_pack.h"
 #include "game.h"
 #include "fireball.h"
 #include "powerup.h"
@@ -492,7 +493,27 @@ int do_powerup(const vmobjptridx_t obj)
 	auto &plrobj = get_local_plrobj();
 	auto &player_info = plrobj.ctype.player_info;
 	auto id = get_powerup_id(obj);
-	switch (id)
+    if(d2pack::ready && !(Game_mode&GM_MULTI) && id==powerup_type_t::POW_ENERGY && d2pack::is_drop(obj->ctype.powerup_info.count)){
+        unsigned w=obj->ctype.powerup_info.count-d2pack::drop_tag;
+        auto &g=d2pack::gear;
+        if(w<=35){
+            if(w==30 && (g.owned&1))w=31;
+            bool duplicate=d2pack::primary_available(w);
+            g.owned|=1u<<(w-30);
+            if(w==32)player_info.vulcan_ammo=std::min<unsigned>(VULCAN_AMMO_MAX,player_info.vulcan_ammo+VULCAN_AMMO_AMOUNT);
+            else if(duplicate)player_info.energy=std::min(MAX_ENERGY,player_info.energy+i2f(15));
+            if(w==31 && g.primary==30)g.primary=31;
+        }else if(w==37){
+            if(wire::ammo>=wire::capacity)return 0;
+            ++wire::ammo;
+        }else{
+            unsigned i=w-36;
+            if(g.ammo[i]>=d2pack::capacity[i])return 0;
+            g.ammo[i]=std::min(d2pack::capacity[i],g.ammo[i]+(w==38?4u:w==40?1u:2u));
+        }
+        powerup_basic(8,10,15,100,"%s  [key %d]",d2pack::name(w),int((d2pack::slot(w)+(w<36?1:6))%10));
+        used=1;
+    }else switch (id)
 	{
 		case powerup_type_t::POW_EXTRA_LIFE:
 			get_local_player().lives++;

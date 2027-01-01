@@ -73,6 +73,8 @@ COPYRIGHT 1993-1999 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 #include "piggy.h"
 #include "polyobj.h"
 #include "weapon.h"
+#include "robot_variants.h"
+#include "d2_pack.h"
 #include "pyro.inc"
 #include "lighting.h"
 

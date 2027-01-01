@@ -51,6 +51,8 @@ COPYRIGHT 1993-1999 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 #include "wall.h"
 #include "vclip.h"
 #include "robot.h"
+#include "robot_variants.h"
+#include "d2_pack.h"
 #include "interp.h"
 #include "fireball.h"
 #include "laser.h"
@@ -773,6 +775,7 @@ static void draw_polygon_object(grs_canvas &canvas, const d_level_unique_light_s
 			else if (descentquest_shot_fade != GR_FADE_OFF)
 				gr_settransblend(canvas, descentquest_shot_fade, gr_blend::normal);
 #endif
+			robot_variant::render(obj->type==object_type::OBJ_ROBOT && Newdemo_state!=ND_STATE_PLAYBACK ? obj->variant : 0,[&]{
 			draw_polygon_model(Polygon_models, canvas, draw_tmap, obj->pos,
 					   obj->orient,
 					   obj->rtype.pobj_info.anim_angles,obj->rtype.pobj_info.model_num.dsx,
@@ -780,6 +783,7 @@ static void draw_polygon_object(grs_canvas &canvas, const d_level_unique_light_s
 					   light,
 					   &engine_glow_value,
 					   alt_textures);
+			});
 #if (defined(DXX_DESCENTQUEST) || defined(DXX_DESKTOP_FX))
 			if (is_weapon_with_inner_model == polygon_model_index::None && descentquest_shot_fade != GR_FADE_OFF)
 				gr_settransblend(canvas, GR_FADE_OFF, gr_blend::normal);
@@ -1060,6 +1064,9 @@ void render_object(grs_canvas &canvas, const d_level_unique_light_state &LevelUn
         wire::visible.push_back(&*obj);
         return;
     }
+    if(pyro::drawing && DescentQuest_vr_eye>=0 && obj->type==object_type::OBJ_WEAPON &&
+       unsigned(get_weapon_id(obj))==35 && obj->ctype.laser_info.parent_num==get_local_player().objnum)
+        return; // Local Omega probes are represented by a single world-space discharge.
     if(pyro::drawing && DescentQuest_vr_eye>=0 && obj->type==object_type::OBJ_WEAPON &&
        get_weapon_id(obj)==weapon_id_type::FUSION_ID && dqvr_settings()->particles>0 &&
        remaster::bolt_count<std::size(remaster::bolts)){
@@ -1787,6 +1794,9 @@ imobjptridx_t obj_create(d_level_unique_object_state &LevelUniqueObjectState, co
 	DXX_POISON_VAR(*obj, 0xfd);
 
 	obj->signature = next(signature);
+	obj->variant = 0;
+    obj->layered_blast=false;
+    obj->d2_origin=obj->d2_stolen=0;obj->d2_cooldown=0;
 	obj->type 				= type;
 	obj->id 				= id;
 	obj->pos 				= pos;

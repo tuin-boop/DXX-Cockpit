@@ -151,7 +151,12 @@ static void draw_radar_contacts(const object &ship,const float *axes)
     static constexpr const char *names[]={"LASER","VULCAN","SPREAD","PLASMA","FUSION"};
     const unsigned idx=static_cast<unsigned>(weapon);
     color(0x91f898);
-    if(weapon==primary_weapon_index::vulcan)std::snprintf(buf,sizeof(buf),"VULCAN %u",vulcan_ammo_scale(info.vulcan_ammo));
+    if(d2pack::gear.primary){
+        constexpr const char *titles[]={"LASER V","LASER VI","GAUSS","HELIX","PHOENIX","OMEGA"};
+        if(d2pack::gear.primary==32)std::snprintf(buf,sizeof(buf),"GAUSS %u",vulcan_ammo_scale(info.vulcan_ammo));
+        else if(d2pack::gear.primary==35)std::snprintf(buf,sizeof(buf),"OMEGA %d",d2pack::gear.charge*100/F1_0);
+        else std::snprintf(buf,sizeof(buf),"%s",titles[d2pack::gear.primary-30]);
+    }else if(weapon==primary_weapon_index::vulcan)std::snprintf(buf,sizeof(buf),"VULCAN %u",vulcan_ammo_scale(info.vulcan_ammo));
     else std::snprintf(buf,sizeof(buf),"%s",idx<5?names[idx]:"");
     label(73,189,buf);
     glEnd();

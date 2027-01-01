@@ -14,6 +14,8 @@
 
 #include <windows.h>
 #include <commdlg.h>
+#include <shlobj.h>
+#include "d2_pack.h"
 #include <bit>
 #include <SDL.h>
 #include <SDL_syswm.h>
@@ -91,3 +93,37 @@ std::string pyro::pick_photo()
 }
 
 #include "cockpit_media.inc"
+
+
+std::string d2pack::pick_folder()
+{
+    auto *window=dcx::g_pRebirthSDLMainWindow;
+    SDL_SysWMinfo info{};SDL_VERSION(&info.version);
+    BROWSEINFOW b{};
+    if(SDL_GetWindowWMInfo(window,&info))b.hwndOwner=info.info.win.window;
+    b.ulFlags=BIF_RETURNONLYFSDIRS|BIF_NEWDIALOGSTYLE|BIF_NONEWFOLDERBUTTON;
+    b.lpszTitle=L"Choose the Descent II folder containing DESCENT2.HAM";
+    std::wstring path(MAX_PATH,L'\0');
+    auto grab=SDL_GetWindowGrab(window),relative=SDL_GetRelativeMouseMode();
+    int cursor=SDL_ShowCursor(SDL_QUERY);
+    SDL_SetRelativeMouseMode(SDL_FALSE);SDL_SetWindowGrab(window,SDL_FALSE);SDL_ShowCursor(SDL_ENABLE);
+    static auto ole=LoadLibraryExW(L"ole32.dll",nullptr,LOAD_LIBRARY_SEARCH_SYSTEM32);
+    if(!ole)return {};
+    static auto init=std::bit_cast<decltype(&CoInitializeEx)>(GetProcAddress(ole,"CoInitializeEx"));
+    static auto free_item=std::bit_cast<decltype(&CoTaskMemFree)>(GetProcAddress(ole,"CoTaskMemFree"));
+    static auto finish=std::bit_cast<decltype(&CoUninitialize)>(GetProcAddress(ole,"CoUninitialize"));
+    if(!init || !free_item || !finish)return {};
+    const auto hr=init(nullptr,COINIT_APARTMENTTHREADED);
+    if(auto item=SHBrowseForFolderW(&b)){
+        if(!SHGetPathFromIDListW(item,path.data()))path[0]=0;
+        free_item(item);
+    }
+    if(SUCCEEDED(hr))finish();
+    SDL_SetWindowGrab(window,grab);SDL_SetRelativeMouseMode(relative);SDL_ShowCursor(cursor);
+    if(!path[0])return {};
+    const auto n=WideCharToMultiByte(CP_UTF8,0,path.data(),-1,nullptr,0,nullptr,nullptr);
+    if(n<=1)return {};
+    std::string result(n,0);
+    WideCharToMultiByte(CP_UTF8,0,path.data(),-1,result.data(),n,nullptr,nullptr);
+    result.pop_back();return result;
+}

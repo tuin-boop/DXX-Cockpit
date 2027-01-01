@@ -4,7 +4,7 @@
 
 struct robot_archive_window final : window {
     using window::window;
-    unsigned current=0,count=0;
+    unsigned current=0,count=0,variant=0;
     std::array<unsigned,MAX_ROBOT_TYPES> roster{};
     fix64 stamp=0;
     vms_angvec angle{};
@@ -31,6 +31,9 @@ struct robot_archive_window final : window {
         stamp=now;
         const unsigned id=roster[current];
         const auto &r=LevelSharedRobotInfoState.Robot_info[static_cast<robot_id>(id)];
+        const bool boss=r.boss_flag!=boss_robot_id{};
+        const unsigned tier=boss?0:variant;
+        const auto &finish=robot_variant::get(tier);
         const robot_dossier unknown={"Unidentified unit","Unknown","Unknown","No PTMC file is available.","","","Inspect the model for hardpoints."};
         const auto &d=id<std::size(dossiers)?dossiers[id]:unknown;
         auto &canvas=grd_curscreen->sc_canvas;
@@ -38,7 +41,9 @@ struct robot_archive_window final : window {
         gr_clear_canvas(canvas,BM_XRGB(0,0,0));
         grs_subcanvas model;
         gr_init_sub_canvas(model,canvas,SWIDTH*23/640,SHEIGHT*71/360,SWIDTH*285/640,SHEIGHT*208/360);
+        robot_variant::paint=tier;
         draw_model_picture(model,LevelSharedPolygonModelState.Polygon_models[r.model_num],angle);
+        robot_variant::paint=0;
         glPushAttrib(GL_ALL_ATTRIB_BITS);
         glDisable(GL_TEXTURE_2D);glDisable(GL_DEPTH_TEST);glDisable(GL_LIGHTING);
         glDisable(GL_CULL_FACE);glDisable(GL_ALPHA_TEST);glDisable(GL_BLEND);glDisable(GL_SCISSOR_TEST);
@@ -75,15 +80,24 @@ struct robot_archive_window final : window {
         text(dim,23,291,8,105,spin?"AUTO ROTATE":"MANUAL VIEW");
         std::snprintf(buf,sizeof(buf),"MODEL  %02u",unsigned(r.model_num));
         text(dim,245,291,8,65,buf);
-        text(gold,333,72,16,277,d.name);
+        if(!boss){
+            std::snprintf(buf,sizeof(buf),"V  %s  %d.%d%%",finish.name,finish.weight/10,finish.weight%10);
+            text(tier>=5?0xff6868:gold,117,291,8,119,buf);
+            if(tier){
+                std::snprintf(buf,sizeof(buf),"SPEED +%d%%    RATE +%d%%",finish.speed-100,finish.rate-100);
+                color(0x9ad4d2);hud_text(165,65,215,7,buf);
+            }
+        }
+        std::snprintf(buf,sizeof(buf),"%s%s%s",tier?finish.name:"",tier?" ":"",d.name);
+        text(tier>=5?0xff6868:gold,333,72,16,277,buf);
         text(cyan,333,94,10,276,d.role);
         color(rule);rect(333,111,274,.6f);rect(333,181,274,.6f);
         auto row=[&](int y,const char *key,const char *value){
             text(dim,333,y,10,86,key);text(white,428,y,10,179,value);
         };
         row(119,"ARMAMENT",d.weapon);
-        std::snprintf(buf,sizeof(buf),"%d",f2i(r.strength));row(134,"SHIELDS",buf);
-        std::snprintf(buf,sizeof(buf),"%u",unsigned(r.score_value));row(149,"SCORE",buf);
+        std::snprintf(buf,sizeof(buf),"%d",f2i(robot_variant::hp(r.strength,tier)));row(134,"SHIELDS",buf);
+        std::snprintf(buf,sizeof(buf),"%u",unsigned(robot_variant::points(r.score_value,tier)));row(149,"SCORE",buf);
         row(164,"SYSTEM",r.boss_flag!=boss_robot_id{}?"Cloak / teleport":r.cloak_type?"Cloaking device":r.attack_type?"Contact attack":r.n_guns?"Ranged attack":"Support");
         text(cyan,333,191,9,150,"FIELD REPORT");
         text(white,333,207,10,276,d.line1);text(white,333,221,10,276,d.line2);text(white,333,235,10,276,d.line3);
@@ -92,7 +106,7 @@ struct robot_archive_window final : window {
         color(0x103538);rect(20,322,90,25);rect(530,322,90,25);
         color(cyan);hud_text(65,329,76,11,"< PREV");hud_text(575,329,76,11,"NEXT >");
         color(white);hud_text(320,321,388,10,"Arrows or wheel  Browse    Drag or WASD  Rotate");
-        color(dim);hud_text(320,338,388,9,"SPACE  Spin     R  Reset     ESC  Back");
+        color(dim);hud_text(320,338,388,9,"V  Variant    SPACE  Spin    R  Reset    ESC  Back");
         glEnd();
         glPopMatrix();glMatrixMode(GL_PROJECTION);glPopMatrix();glMatrixMode(GL_MODELVIEW);glPopAttrib();
     }
@@ -126,6 +140,10 @@ struct robot_archive_window final : window {
                     case KEY_S:rotate(0,1400);break;
                     case KEY_SPACEBAR:spin=!spin;break;
                     case KEY_R:reset();break;
+                    case KEY_V:
+                        if(LevelSharedRobotInfoState.Robot_info[static_cast<robot_id>(roster[current])].boss_flag==boss_robot_id{})
+                            variant=(variant+1)%robot_variant::count;
+                        break;
                 }
                 break;
             case event_type::mouse_button_down:{

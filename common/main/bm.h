@@ -177,7 +177,7 @@ extern int8_t	ObjType[MAX_OBJTYPE];		// Type of an object, such as Robot, eg if 
 extern std::array<polygon_model_index, MAX_OBJTYPE> ObjId;			// ID of a robot, within its class, eg if ObjType[11] == 3, then object #11 is the third robot
 extern fix	ObjStrength[MAX_OBJTYPE];	// initial strength of each object
 
-constexpr std::integral_constant<unsigned, 210> MAX_OBJ_BITMAPS{};
+constexpr std::integral_constant<unsigned, 900> MAX_OBJ_BITMAPS{};
 
 #elif DXX_BUILD_DESCENT == 2
 

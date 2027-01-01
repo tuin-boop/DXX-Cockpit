@@ -100,6 +100,7 @@ struct pilot_console : pilot_console_items, passive_newmenu
         }
         else if (is("weapons") || is("guns") || is("allweapons"))
         {
+            if(d2pack::ready)d2pack::gear.grant();
             info.primary_weapon_flags = HAS_LASER_FLAG | HAS_VULCAN_FLAG | HAS_SPREADFIRE_FLAG | HAS_PLASMA_FLAG | HAS_FUSION_FLAG;
             info.vulcan_ammo = VULCAN_AMMO_MAX;
             info.secondary_ammo = Secondary_ammo_max;
@@ -117,6 +118,7 @@ struct pilot_console : pilot_console_items, passive_newmenu
             info.vulcan_ammo = VULCAN_AMMO_MAX;
             info.secondary_ammo = Secondary_ammo_max;
             wire::ammo=wire::capacity;
+            if(d2pack::ready)d2pack::gear.ammo={20,0,10,10,5};
             say("Ammo and missiles full.");
         }
         else if (is("energy")) {info.energy = MAX_ENERGY; say("Energy full.");}

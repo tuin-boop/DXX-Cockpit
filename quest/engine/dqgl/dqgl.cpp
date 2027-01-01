@@ -1,4 +1,5 @@
 #include "weapon_smoke.h"
+#include "robot_variants.h"
 // Descent Quest: emulation of the OpenGL ES 1.1 fixed-function calls that
 // D1X-Rebirth uses, on top of OpenGL ES 3.
 //
@@ -440,7 +441,10 @@ struct State
 	std::unordered_set<GLuint> opaque;
 	// Effects left out, for measuring them (dqgl_set_probe, DQGL_PROBE_*).
 	int probe = 0;
-	GLint u_mvp = -1, u_texmat = -1, u_pointsize = -1, u_tex = -1, u_pull = -1, u_projz = -1, u_colourmost = -1;
+	GLint u_hull=-1, u_panel=-1, u_rim=-1;
+    // Each linked program retains its own hull and accent uniforms.
+    std::array<unsigned,2> painted{};
+    GLint u_mvp = -1, u_texmat = -1, u_pointsize = -1, u_tex = -1, u_pull = -1, u_projz = -1, u_colourmost = -1;
 	GLint u_hitTint = -1, u_texmode = -1, u_alphafunc = -1, u_alpharef = -1, u_clip = -1, u_clipplane = -1;
 	GLint u_exithaze = -1, u_exitplane = -1, u_exitcentre = -1, u_exitparams = -1, u_exitcolour = -1;
 	GLint u_modelview = -1, u_haze = -1, u_hazecolor = -1, u_hazeparams = -1, u_hazescale = -1;
@@ -521,6 +525,7 @@ layout(location = 0) in vec4 a_pos;
 layout(location = 1) in vec4 a_color;
 layout(location = 2) in vec4 a_tex;
 uniform mat4 u_mvp;
+uniform vec2 u_rim;
 uniform mat4 u_modelview;
 uniform mat4 u_texmat;
 uniform float u_pointsize;
@@ -534,6 +539,7 @@ out highp vec3 v_eye;
 void main()
 {
 	gl_Position = u_mvp * a_pos;
+    gl_Position.xy += u_rim * gl_Position.w;
 	if (u_pull > 0.0)
 	{
 		// The same point, nearer by u_pull (but never at the eye), gives the
@@ -691,6 +697,8 @@ uniform highp vec4 u_softplane[4];
 uniform highp float u_softness;
 uniform highp float u_pull_fs;
 out vec4 o_color;
+uniform vec3 u_hull, u_panel;
+uniform vec2 u_rim;
 // Where to read a sprite with volume: a surface standing out from it by its
 // height would be seen by this eye shifted from where the point between the
 // eyes sees it, by the eye's offset times the height over the distance; so
@@ -916,7 +924,11 @@ vec3 pixel_light(bool bumped, vec3 n, vec3 nc, vec3 face, vec3 sdir, vec3 view, 
 }
 void main()
 {
-	vec4 lit = v_color;
+	if (u_rim.x!=0.0 || u_rim.y!=0.0) {
+        o_color=vec4(1.0,0.085,0.11,1.0);
+        return;
+    }
+    vec4 lit = v_color;
 	vec4 t = vec4(1.0);
 	highp vec2 at = v_tex;	// where the texture (and relief) is read
 	highp vec2 volume_at = u_volume.x > 0.0 ? volume_offset() : vec2(0.0);
@@ -1187,6 +1199,18 @@ void main()
         if(u_bodies>0 && strength>.001)strength*=transmission(normalize(toLamp),length(toLamp));
         lit.rgb+=vec3(.91,.97,1.)*strength;
     }
+    // Paint the diffuse material before lighting. Keep grey weapon metal,
+    // baked shading and the original relief. Red sensors use the accent.
+    if(u_hull.r>0.0 && u_texmode!=0){
+        float hi=max(max(t.r,t.g),t.b);
+        float lo=min(min(t.r,t.g),t.b);
+        float chroma=smoothstep(.02,.18,(hi-lo)/max(.02,hi));
+        float sensor=smoothstep(.57,.8,(t.r-max(t.g,t.b))/max(.02,hi));
+        vec3 dye=mix(u_hull*1.28,u_panel*1.65,sensor);
+        float coat=mix(.43,1.0,chroma);
+        if(t.r>t.b+.018 && t.r>t.g+.008)coat=1.0;
+        t.rgb=mix(t.rgb,min(vec3(1.),hi*dye),coat);
+    }
     vec4 c = lit;
 	if (u_texmode != 0)
 	{
@@ -1390,6 +1414,10 @@ void ensure_program()
 	glDeleteShader(vs);
 	glDeleteShader(fs);
 	s.u_mvp = glGetUniformLocation(s.program, "u_mvp");
+    s.u_hull=glGetUniformLocation(s.program,"u_hull");
+    s.u_panel=glGetUniformLocation(s.program,"u_panel");
+    s.u_rim=glGetUniformLocation(s.program,"u_rim");
+    s.painted={};
 	s.u_texmat = glGetUniformLocation(s.program, "u_texmat");
 	s.u_pointsize = glGetUniformLocation(s.program, "u_pointsize");
 	s.u_pull = glGetUniformLocation(s.program, "u_pull");
@@ -4376,6 +4404,17 @@ void dqgl_DrawArrays(GLenum mode, GLint first, GLsizei count)
 	glUniformMatrix4fv(s.u_texmat, 1, GL_FALSE, s.texture.back().data());
 	glUniform1f(s.u_pointsize, s.point_size);
 	glUniform1i(s.u_tex, 0);
+    auto &painted=s.painted[no_test ? 1 : 0];
+    if(painted!=robot_variant::paint){
+        painted=robot_variant::paint;
+        const auto &p=robot_variant::get(painted);
+        auto set_color=[](GLint loc,unsigned rgb){
+            const GLfloat channels[]={float(rgb>>16)/255.f,float((rgb>>8)&255)/255.f,float(rgb&255)/255.f};
+            glUniform3fv(loc,1,channels);
+        };
+        set_color(s.u_hull,p.hull);
+        set_color(s.u_panel,p.panel);
+    }
 	glUniform1i(s.u_texmode, textured ? texmode_code(s.tex_env_mode) : 0);
 	static constexpr float neutral[4]={-1,-1,-1,0};
     glUniform4fv(s.u_hitTint,1,remaster::laser_tint?remaster::laser_tint:neutral);
@@ -4646,7 +4685,7 @@ void dqgl_DrawArrays(GLenum mode, GLint first, GLsizei count)
 	// what is behind them anyway, and one just behind a nearer surface that
 	// is drawn after it (a door, beyond which Rebirth draws first) would
 	// otherwise punch a hole through it, its whole rectangle nearer.
-	const bool keep_depth = pull > 0;
+	const bool keep_depth = pull > 0 || robot_variant::outline;
 	if (keep_depth)
 		glDepthMask(GL_FALSE);
 	// Descent's own look: the original in place of the enlarged texture.
@@ -4657,7 +4696,16 @@ void dqgl_DrawArrays(GLenum mode, GLint first, GLsizei count)
 			glBindTexture(GL_TEXTURE_2D, it->second);
 			enlarged = it->first;
 		}
-	glDrawArrays(mode, first, count);
+	if(robot_variant::outline){
+        // Draw the silhouette behind the normal pass, respecting wall depth.
+        // Screen-space offsets keep the rim thin even at point blank range.
+        constexpr float offsets[][2]={{1,0},{-1,0},{0,1},{0,-1},{.71f,.71f},{.71f,-.71f},{-.71f,.71f},{-.71f,-.71f}};
+        for(auto &d:offsets){
+            glUniform2f(s.u_rim,d[0]*.0024f,d[1]*.0042f);
+            glDrawArrays(mode,first,count);
+        }
+        glUniform2f(s.u_rim,0,0);
+    }else glDrawArrays(mode, first, count);
 	if (enlarged)
 		glBindTexture(GL_TEXTURE_2D, enlarged);
 	if (keep_depth)

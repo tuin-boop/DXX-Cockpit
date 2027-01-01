@@ -38,6 +38,8 @@ COPYRIGHT 1993-1999 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 #include "vclip.h"
 #include "fireball.h"
 #include "robot.h"
+#include "robot_variants.h"
+#include "d2_pack.h"
 #include "powerup.h"
 
 #include "sounds.h"
@@ -311,8 +313,9 @@ Restart: ;
 
 #define	ROBOT_GEN_TIME (i2f(5))
 
-imobjptridx_t create_morph_robot(const d_robot_info_array &Robot_info, const vmsegptridx_t segp, const vms_vector &object_pos, const robot_id object_id)
+imobjptridx_t create_morph_robot(const d_robot_info_array &Robot_info, const vmsegptridx_t segp, const vms_vector &object_pos, const robot_id original)
 {
+    const auto object_id=static_cast<robot_id>(d2pack::replacement(unsigned(original)));
 	ai_behavior default_behavior;
 	auto &robptr = Robot_info[object_id];
 #if DXX_BUILD_DESCENT == 1
@@ -348,7 +351,9 @@ imobjptridx_t create_morph_robot(const d_robot_info_array &Robot_info, const vms
 
 	obj->mtype.phys_info.flags |= (PF_LEVELLING);
 
-	obj->shields = robptr.strength;
+	obj->d2_origin=unsigned(original);
+	obj->variant = robot_variant::roll(robptr.boss_flag != boss_robot_id::None);
+	obj->shields = robot_variant::hp(robptr.strength, obj->variant);
 
 	create_n_segment_path(obj, robptr, 6, segment_none);		//	Create a 6 segment path from creation point.
 

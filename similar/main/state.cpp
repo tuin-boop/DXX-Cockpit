@@ -55,6 +55,8 @@ COPYRIGHT 1993-1999 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 #include "gameseq.h"
 #include "event.h"
 #include "robot.h"
+#include "robot_variants.h"
+#include "d2_pack.h"
 #include "newdemo.h"
 #include "automap.h"
 #include "piggy.h"
@@ -381,6 +383,12 @@ static void state_object_to_object_rw(const object &obj, object_rw *const obj_rw
 	const auto otype{obj.type};
 	obj_rw->type = otype;
 	obj_rw->signature     = static_cast<uint16_t>(obj.signature);
+	// The engine uses 16 bits of the original 32-bit signature. Tag the
+	// spare half for variant robots only. Legacy saves retain stock robots.
+	if(otype==object_type::OBJ_ROBOT && d2pack::imported(obj.id))
+        obj_rw->signature |= (0x8000u | (obj.d2_origin<<10) | (obj.d2_stolen<<4) | obj.variant)<<16;
+    else if (otype == object_type::OBJ_ROBOT && obj.variant)
+		obj_rw->signature |= 0x56000000 | (obj.variant << 16);
 	obj_rw->id            = obj.id;
 	obj_rw->next          = obj.next;
 	obj_rw->prev          = obj.prev;
@@ -565,9 +573,9 @@ static void state_object_to_object_rw(const object &obj, object_rw *const obj_rw
 			break;
 			
 		case render_type::RT_LASER:
-			break;
-			
-	}
+            break;
+    }
+
 }
 
 // turn object_rw to object after reading from Savegame
@@ -584,6 +592,23 @@ static void state_object_rw_to_object(const object_rw *const obj_rw, object &obj
 
 	obj.signature     = object_signature_t{static_cast<uint16_t>(obj_rw->signature)};
 	obj.id            = obj_rw->id;
+	obj.variant = 0;
+    obj.layered_blast=false;
+    obj.d2_origin=obj.d2_stolen=0;
+    obj.d2_cooldown=0;
+#if DXX_BUILD_DESCENT == 1 && !defined(DXX_DESCENTQUEST)
+	const unsigned tag = static_cast<unsigned>(obj_rw->signature) >> 16;
+    if(obj.type==object_type::OBJ_ROBOT && d2pack::imported(obj.id) && (tag&0x8000)){
+        obj.d2_origin=(tag>>10)&31;
+        obj.d2_stolen=(tag>>4)&63;
+        if((tag&15)<robot_variant::count)obj.variant=tag&15;
+    }
+	if (obj.type == object_type::OBJ_ROBOT && !(Game_mode & GM_MULTI) &&
+	    tag > 0x5600 && tag < 0x5600 + robot_variant::count &&
+	    obj.id < LevelSharedRobotInfoState.N_robot_types &&
+	    LevelSharedRobotInfoState.Robot_info[get_robot_id(obj)].boss_flag == boss_robot_id::None)
+		obj.variant = tag - 0x5600;
+#endif
 	obj.next          = obj_rw->next;
 	obj.prev          = obj_rw->prev;
 	obj.control_source  = typename object::control_type{obj_rw->control_source};
@@ -805,6 +830,29 @@ static void state_object_rw_to_object(const object_rw *const obj_rw, object &obj
 			break;
 			
 	}
+    if(!d2pack::ready){
+        if(obj.type==object_type::OBJ_ROBOT && obj.id>=24){
+            obj.id=(tag&0x8000) && obj.d2_origin<24?obj.d2_origin:d2pack::fallback(obj.id);
+            const auto &ri=LevelSharedRobotInfoState.Robot_info[get_robot_id(obj)];
+            obj.rtype.pobj_info.model_num.dsx=ri.model_num;
+            obj.rtype.pobj_info.anim_angles={};
+            obj.rtype.pobj_info.subobj_flags=0;
+            obj.ctype.ai_info.CURRENT_GUN=robot_gun_number{};
+            obj.size=LevelSharedPolygonModelState.Polygon_models[ri.model_num].rad;
+            obj.mtype.phys_info.mass=ri.mass;
+            obj.mtype.phys_info.drag=ri.drag;
+        }else if(obj.type==object_type::OBJ_POWERUP && d2pack::is_drop(obj.ctype.powerup_info.count)){
+            obj.ctype.powerup_info.count=0;
+            obj.rtype.vclip_info.vclip_num=Powerup_info[powerup_type_t::POW_ENERGY].vclip_num;
+            obj.rtype.vclip_info.framenum=0;
+        }else if((obj.type==object_type::OBJ_WEAPON && obj.id>=30) ||
+                (obj.type==object_type::OBJ_DEBRIS && obj_rw->rtype.pobj_info.model_num>=85) ||
+                (obj.type==object_type::OBJ_FIREBALL && obj.id>=70)){
+            obj.id=0;
+            obj.flags|=OF_SHOULD_BE_DEAD;
+            obj.render_type=render_type::RT_NONE;
+        }
+    }
 }
 
 }
@@ -864,10 +912,17 @@ static void state_player_to_player_rw(const relocated_player_data &rpd, const pl
 											| (pl_info.secondary_ammo[secondary_weapon_index::mercury] > 0) << underlying_value(secondary_weapon_index::mercury)	// mercury missile
 											| (pl_info.secondary_ammo[secondary_weapon_index::earthshaker] > 0) << underlying_value(secondary_weapon_index::earthshaker);	// earthshaker missile
 #endif
-	pl_rw->obsolete_primary_ammo = {};
+	std::array<uint16_t,MAX_PRIMARY_WEAPONS> slots{};
+    if(d2pack::ready && !(Game_mode&GM_MULTI)){
+        const auto &g=d2pack::gear;
+        slots[2]=0xd000|g.owned|((g.primary?g.primary-29:0)<<6)|((g.secondary?g.secondary-35:0)<<9);
+        slots[3]=g.ammo[0]|(g.ammo[2]<<5)|(g.ammo[3]<<10);
+        slots[4]=g.ammo[4]|((g.charge>>6)<<4);
+    }
 	pl_rw->vulcan_ammo   = pl_info.vulcan_ammo;
 #if DXX_BUILD_DESCENT == 1
     // Tagged legacy laser ammo slot keeps the D1 save record the same size.
+    pl_rw->obsolete_primary_ammo=slots;
     if(!(Game_mode & GM_MULTI) && wire::ammo)
         pl_rw->laser_ammo=0x6d00 | (wire::selected?0x80:0) | wire::ammo;
 #endif
@@ -928,6 +983,18 @@ static void state_player_rw_to_player(const player_rw *pl_rw, player *pl, player
 	pl_info.vulcan_ammo   = pl_rw->vulcan_ammo;
 #if DXX_BUILD_DESCENT == 1
     wire::reset();
+    auto &g=d2pack::gear;
+    g.reset();
+    const auto slots=pl_rw->obsolete_primary_ammo;
+    if(d2pack::ready && !(Game_mode&GM_MULTI) && (slots[2]&0xf000)==0xd000){
+        g.owned=slots[2]&63;
+        g.ammo={slots[3]&31u,0,(slots[3]>>5)&31u,(slots[3]>>10)&31u,slots[4]&15u};
+        for(unsigned i=0;i<5;i++)g.ammo[i]=std::min(g.ammo[i],d2pack::capacity[i]);
+        g.charge=std::min(F1_0,(slots[4]>>4)<<6);
+        unsigned p=29+((slots[2]>>6)&7),s=35+((slots[2]>>9)&7);
+        if(d2pack::primary_available(p))g.primary=p;
+        if(s>=36 && s<=40 && g.ammo[s-36])g.secondary=s;
+    }
     if(!(Game_mode & GM_MULTI) && (pl_rw->laser_ammo&0xff00)==0x6d00){
         wire::ammo=std::min(wire::capacity,pl_rw->laser_ammo&0x7f);
         wire::selected=wire::ammo && (pl_rw->laser_ammo&0x80);
@@ -2079,6 +2146,7 @@ int state_restore_all_sub(const d_level_shared_destructible_light_state &LevelSh
 
 //Restore GameTime
 	GameTime64 = fix64{fix{PHYSFSX_readSXE32(fp, swap)}};
+	restart_shield_regen_delay();
 
 // Start new game....
 	callsign_t org_callsign;

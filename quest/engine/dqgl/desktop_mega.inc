@@ -74,7 +74,10 @@ void main(){
     float halfSpan=sqrt(max(0.,radius*radius*1.75-r2));
     float nearT=max(.08,mid-halfSpan),endT=min(farT,mid+halfSpan);
     vec4 acc=vec4(0);
-    if(endT>nearT){
+    // The classic animation supplies the fire. Retain the surface flash,
+    // expanding shock front and late smoke without masking the sprite.
+    bool classicFire=!fusion && !plasma;
+    if(endT>nearT && (!classicFire || age>.42)){
         float stride=(endT-nearT)/24.;
         float t=nearT+stride*(.35+.3*hash(vec3(gl_FragCoord.xy,1.)));
         mat3 basis=mat3(axes[0],axes[1],axes[2]);
@@ -89,6 +92,11 @@ void main(){
             float curl=abs(noise3(q*5.7+age*1.6)-.5);
             float fuel=.87-radiusLocal+1.48*(turbulence-.5)+.26*(curl-.17);
             float density=smoothstep(-.075,.18,fuel)*(1.-smoothstep(.84,1.85,age));
+            if(classicFire){
+                float alpha=1.-exp(-density*stride*.021*smoothstep(.42,.93,age));
+                acc+=vec4(.067,.058,.056,1.)*alpha*(1.-acc.a);
+                continue;
+            }
             float heat=clamp(.42+fuel*.69+1.02*(turbulence-.37)+.78*curl-.71*age,0.,1.);
             vec3 col=mix(vec3(.064,.046,.045),vec3(.91,.093,.008),smoothstep(.24,.56,heat));
             col=mix(col,vec3(1.35,.67,.075),smoothstep(.51,.84,heat));
@@ -109,6 +117,7 @@ void main(){
         }
     }
     float halo=exp(-dist*dist/(radius*radius*1.4))*exp(-2.7*age);
+    if(classicFire)halo*=.16;
     // When flying through a small detonation, keep the target visible
     // through the near smoke while preserving the initial flash.
     float inside=(1.-smoothstep(.65,1.8,length(center)/radius))*(1.-smoothstep(.55,1.,blastScale));

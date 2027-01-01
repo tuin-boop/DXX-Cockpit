@@ -284,6 +284,13 @@ constexpr std::tuple<int /* x */, int /* y */, unsigned /* w */, unsigned /* h *
 #ifdef DXX_BUILD_DESCENT
 namespace dsx {
 
+// Simulation time left before passive shield recovery may resume.
+inline fix shield_regen_delay{};
+inline void restart_shield_regen_delay()
+{
+	shield_regen_delay = i2f(5);
+}
+
 struct game_window final : window
 {
 	using window::window;
